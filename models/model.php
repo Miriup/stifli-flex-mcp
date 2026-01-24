@@ -54,7 +54,10 @@ class StifliFlexMcpModel {
             'wc_create_webhook','wc_update_webhook','wc_delete_webhook',
             // WooCommerce - Stock & Refunds
             'wc_update_stock','wc_set_stock_status',
-            'wc_create_refund','wc_delete_refund'
+            'wc_create_refund','wc_delete_refund',
+            // Polylang - Language Assignment & Translation Linking
+            'pll_set_post_language','pll_set_term_language',
+            'pll_link_post_translations','pll_link_term_translations'
         );
 
         // Lectura sensible (requiere permisos elevados o toca red externa)
@@ -960,6 +963,93 @@ class StifliFlexMcpModel {
                         'type' => 'object',
                         'properties' => (object) array(),
                         'required' => array(),
+                    ),
+                ),
+
+                // Polylang Language Support
+                'pll_get_languages' => array(
+                    'name' => 'pll_get_languages',
+                    'description' => 'Get all configured Polylang languages with their details (slug, locale, name, active status).',
+                    'inputSchema' => array(
+                        'type' => 'object',
+                        'properties' => (object) array(),
+                        'required' => array(),
+                    ),
+                ),
+                'pll_set_post_language' => array(
+                    'name' => 'pll_set_post_language',
+                    'description' => 'Set the language for a post or custom post type. The post must exist before setting its language.',
+                    'inputSchema' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'post_id' => array('type' => 'integer', 'description' => 'The ID of the post'),
+                            'language' => array('type' => 'string', 'description' => 'Language slug (e.g., "en", "es", "de")'),
+                        ),
+                        'required' => array('post_id', 'language'),
+                    ),
+                ),
+                'pll_set_term_language' => array(
+                    'name' => 'pll_set_term_language',
+                    'description' => 'Set the language for a taxonomy term (category, tag, or custom taxonomy).',
+                    'inputSchema' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'term_id' => array('type' => 'integer', 'description' => 'The ID of the term'),
+                            'language' => array('type' => 'string', 'description' => 'Language slug (e.g., "en", "es", "de")'),
+                        ),
+                        'required' => array('term_id', 'language'),
+                    ),
+                ),
+                'pll_get_post_translations' => array(
+                    'name' => 'pll_get_post_translations',
+                    'description' => 'Get all translations for a post. Returns a map of language slugs to post IDs.',
+                    'inputSchema' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'post_id' => array('type' => 'integer', 'description' => 'The ID of the post'),
+                        ),
+                        'required' => array('post_id'),
+                    ),
+                ),
+                'pll_get_term_translations' => array(
+                    'name' => 'pll_get_term_translations',
+                    'description' => 'Get all translations for a taxonomy term. Returns a map of language slugs to term IDs.',
+                    'inputSchema' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'term_id' => array('type' => 'integer', 'description' => 'The ID of the term'),
+                        ),
+                        'required' => array('term_id'),
+                    ),
+                ),
+                'pll_link_post_translations' => array(
+                    'name' => 'pll_link_post_translations',
+                    'description' => 'Link multiple posts as translations of each other. All posts must have languages assigned first. Provide a map of language slugs to post IDs.',
+                    'inputSchema' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'translations' => array(
+                                'type' => 'object',
+                                'description' => 'Object mapping language slugs to post IDs (e.g., {"en": 123, "es": 456, "de": 789})',
+                                'additionalProperties' => array('type' => 'integer'),
+                            ),
+                        ),
+                        'required' => array('translations'),
+                    ),
+                ),
+                'pll_link_term_translations' => array(
+                    'name' => 'pll_link_term_translations',
+                    'description' => 'Link multiple taxonomy terms as translations of each other. All terms must have languages assigned first. Provide a map of language slugs to term IDs.',
+                    'inputSchema' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'translations' => array(
+                                'type' => 'object',
+                                'description' => 'Object mapping language slugs to term IDs (e.g., {"en": 12, "es": 34, "de": 56})',
+                                'additionalProperties' => array('type' => 'integer'),
+                            ),
+                        ),
+                        'required' => array('translations'),
                     ),
                 ),
             );
@@ -2333,7 +2423,410 @@ class StifliFlexMcpModel {
                 
                 $addResultText($r, 'Site health: ' . wp_json_encode($health, JSON_PRETTY_PRINT));
                 break;
-                
+
+            // Polylang Language Support
+            case 'pll_get_languages':
+                // Get all language terms from the 'language' taxonomy
+                $language_terms = get_terms(array(
+                    'taxonomy' => 'language',
+                    'hide_empty' => false,
+                ));
+
+                if (is_wp_error($language_terms)) {
+                    $r['error'] = array('code' => $language_terms->get_error_code(), 'message' => $language_terms->get_error_message());
+                    break;
+                }
+
+                $languages = array();
+                foreach ($language_terms as $term) {
+                    // Parse language metadata from description (serialized array)
+                    $description = maybe_unserialize($term->description);
+                    $languages[] = array(
+                        'term_id' => $term->term_id,
+                        'slug' => $term->slug,
+                        'name' => $term->name,
+                        'locale' => isset($description['locale']) ? $description['locale'] : '',
+                        'rtl' => isset($description['rtl']) ? (bool) $description['rtl'] : false,
+                        'flag_code' => isset($description['flag_code']) ? $description['flag_code'] : '',
+                        'active' => isset($description['active']) ? (bool) $description['active'] : true,
+                    );
+                }
+
+                $addResultText($r, 'Found ' . count($languages) . ' languages: ' . wp_json_encode($languages, JSON_PRETTY_PRINT));
+                break;
+
+            case 'pll_set_post_language':
+                if (empty($args['post_id'])) {
+                    $r['error'] = array('code' => -42602, 'message' => 'post_id required');
+                    break;
+                }
+                if (empty($args['language'])) {
+                    $r['error'] = array('code' => -42602, 'message' => 'language slug required');
+                    break;
+                }
+
+                $post_id = intval($args['post_id']);
+                $language_slug = sanitize_key($args['language']);
+
+                // Verify post exists
+                $post = get_post($post_id);
+                if (!$post) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Post not found');
+                    break;
+                }
+
+                // Get language term
+                $language_term = get_term_by('slug', $language_slug, 'language');
+                if (!$language_term) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Language not found: ' . $language_slug);
+                    break;
+                }
+
+                // Check if language is active
+                $lang_meta = maybe_unserialize($language_term->description);
+                if (isset($lang_meta['active']) && !$lang_meta['active']) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Language is not active: ' . $language_slug);
+                    break;
+                }
+
+                // Set the language using wp_set_object_terms
+                $result = wp_set_object_terms($post_id, (int) $language_term->term_id, 'language', false);
+
+                if (is_wp_error($result)) {
+                    $r['error'] = array('code' => $result->get_error_code(), 'message' => $result->get_error_message());
+                } else {
+                    $addResultText($r, 'Language "' . $language_slug . '" set for post ID ' . $post_id);
+                }
+                break;
+
+            case 'pll_set_term_language':
+                if (empty($args['term_id'])) {
+                    $r['error'] = array('code' => -42602, 'message' => 'term_id required');
+                    break;
+                }
+                if (empty($args['language'])) {
+                    $r['error'] = array('code' => -42602, 'message' => 'language slug required');
+                    break;
+                }
+
+                $term_id = intval($args['term_id']);
+                $language_slug = sanitize_key($args['language']);
+
+                // Verify term exists
+                $term = get_term($term_id);
+                if (is_wp_error($term) || !$term) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Term not found');
+                    break;
+                }
+
+                // Get language term
+                $language_term = get_term_by('slug', $language_slug, 'language');
+                if (!$language_term) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Language not found: ' . $language_slug);
+                    break;
+                }
+
+                // Check if language is active
+                $lang_meta = maybe_unserialize($language_term->description);
+                if (isset($lang_meta['active']) && !$lang_meta['active']) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Language is not active: ' . $language_slug);
+                    break;
+                }
+
+                // Set the language using wp_set_object_terms for term_language taxonomy
+                $result = wp_set_object_terms($term_id, (int) $language_term->term_id, 'term_language', false);
+
+                if (is_wp_error($result)) {
+                    $r['error'] = array('code' => $result->get_error_code(), 'message' => $result->get_error_message());
+                } else {
+                    $addResultText($r, 'Language "' . $language_slug . '" set for term ID ' . $term_id);
+                }
+                break;
+
+            case 'pll_get_post_translations':
+                if (empty($args['post_id'])) {
+                    $r['error'] = array('code' => -42602, 'message' => 'post_id required');
+                    break;
+                }
+
+                $post_id = intval($args['post_id']);
+
+                // Verify post exists
+                $post = get_post($post_id);
+                if (!$post) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Post not found');
+                    break;
+                }
+
+                // Get translation group for this post
+                $translation_terms = wp_get_object_terms($post_id, 'post_translations');
+
+                if (is_wp_error($translation_terms)) {
+                    $r['error'] = array('code' => $translation_terms->get_error_code(), 'message' => $translation_terms->get_error_message());
+                    break;
+                }
+
+                if (empty($translation_terms)) {
+                    $addResultText($r, 'No translations found for post ID ' . $post_id . ': {}');
+                    break;
+                }
+
+                // Parse translation map from term description
+                $translation_map = maybe_unserialize($translation_terms[0]->description);
+
+                if (!is_array($translation_map)) {
+                    $translation_map = array();
+                }
+
+                $addResultText($r, 'Translations for post ID ' . $post_id . ': ' . wp_json_encode($translation_map, JSON_PRETTY_PRINT));
+                break;
+
+            case 'pll_get_term_translations':
+                if (empty($args['term_id'])) {
+                    $r['error'] = array('code' => -42602, 'message' => 'term_id required');
+                    break;
+                }
+
+                $term_id = intval($args['term_id']);
+
+                // Verify term exists
+                $term = get_term($term_id);
+                if (is_wp_error($term) || !$term) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Term not found');
+                    break;
+                }
+
+                // Get translation group for this term
+                $translation_terms = wp_get_object_terms($term_id, 'term_translations');
+
+                if (is_wp_error($translation_terms)) {
+                    $r['error'] = array('code' => $translation_terms->get_error_code(), 'message' => $translation_terms->get_error_message());
+                    break;
+                }
+
+                if (empty($translation_terms)) {
+                    $addResultText($r, 'No translations found for term ID ' . $term_id . ': {}');
+                    break;
+                }
+
+                // Parse translation map from term description
+                $translation_map = maybe_unserialize($translation_terms[0]->description);
+
+                if (!is_array($translation_map)) {
+                    $translation_map = array();
+                }
+
+                $addResultText($r, 'Translations for term ID ' . $term_id . ': ' . wp_json_encode($translation_map, JSON_PRETTY_PRINT));
+                break;
+
+            case 'pll_link_post_translations':
+                if (empty($args['translations']) || !is_array($args['translations'])) {
+                    $r['error'] = array('code' => -42602, 'message' => 'translations object required (language_slug => post_id pairs)');
+                    break;
+                }
+
+                $translations = $args['translations'];
+
+                // Validate all posts exist and have languages assigned
+                $validated_translations = array();
+                foreach ($translations as $lang_slug => $post_id) {
+                    $lang_slug = sanitize_key($lang_slug);
+                    $post_id = intval($post_id);
+
+                    // Verify post exists
+                    $post = get_post($post_id);
+                    if (!$post) {
+                        $r['error'] = array('code' => -42600, 'message' => 'Post not found: ' . $post_id);
+                        break 2;
+                    }
+
+                    // Verify post has language assigned
+                    $post_lang = wp_get_object_terms($post_id, 'language', array('fields' => 'slugs'));
+                    if (is_wp_error($post_lang)) {
+                        $r['error'] = array('code' => $post_lang->get_error_code(), 'message' => $post_lang->get_error_message());
+                        break 2;
+                    }
+                    if (empty($post_lang)) {
+                        $r['error'] = array('code' => -42600, 'message' => 'Post ' . $post_id . ' has no language assigned. Set language first.');
+                        break 2;
+                    }
+
+                    // Verify language slug matches assigned language
+                    if ($post_lang[0] !== $lang_slug) {
+                        $r['error'] = array('code' => -42600, 'message' => 'Post ' . $post_id . ' language mismatch: expected "' . $lang_slug . '", got "' . $post_lang[0] . '"');
+                        break 2;
+                    }
+
+                    // Verify no duplicate languages
+                    if (isset($validated_translations[$lang_slug])) {
+                        $r['error'] = array('code' => -42600, 'message' => 'Duplicate language in translations: ' . $lang_slug);
+                        break 2;
+                    }
+
+                    $validated_translations[$lang_slug] = $post_id;
+                }
+
+                // If validation failed, error was already set
+                if (isset($r['error'])) {
+                    break;
+                }
+
+                // Create or update translation group term
+                // First, check if any post already has a translation group
+                $existing_group_term = null;
+                foreach ($validated_translations as $post_id) {
+                    $groups = wp_get_object_terms($post_id, 'post_translations');
+                    if (!is_wp_error($groups) && !empty($groups)) {
+                        $existing_group_term = $groups[0];
+                        break;
+                    }
+                }
+
+                if ($existing_group_term) {
+                    // Update existing translation group
+                    $group_slug = $existing_group_term->slug;
+                    $update_result = wp_update_term($existing_group_term->term_id, 'post_translations', array(
+                        'description' => serialize($validated_translations),
+                    ));
+
+                    if (is_wp_error($update_result)) {
+                        $r['error'] = array('code' => $update_result->get_error_code(), 'message' => $update_result->get_error_message());
+                        break;
+                    }
+
+                    $group_term_id = $existing_group_term->term_id;
+                } else {
+                    // Create new translation group with unique slug
+                    $group_slug = 'pll_' . uniqid();
+                    $new_group = wp_insert_term($group_slug, 'post_translations', array(
+                        'description' => serialize($validated_translations),
+                        'slug' => $group_slug,
+                    ));
+
+                    if (is_wp_error($new_group)) {
+                        $r['error'] = array('code' => $new_group->get_error_code(), 'message' => $new_group->get_error_message());
+                        break;
+                    }
+
+                    $group_term_id = $new_group['term_id'];
+                }
+
+                // Link all posts to the translation group
+                foreach ($validated_translations as $post_id) {
+                    $link_result = wp_set_object_terms($post_id, (int) $group_term_id, 'post_translations', false);
+                    if (is_wp_error($link_result)) {
+                        $r['error'] = array('code' => $link_result->get_error_code(), 'message' => $link_result->get_error_message());
+                        break 2;
+                    }
+                }
+
+                $addResultText($r, 'Linked ' . count($validated_translations) . ' posts as translations: ' . wp_json_encode($validated_translations, JSON_PRETTY_PRINT));
+                break;
+
+            case 'pll_link_term_translations':
+                if (empty($args['translations']) || !is_array($args['translations'])) {
+                    $r['error'] = array('code' => -42602, 'message' => 'translations object required (language_slug => term_id pairs)');
+                    break;
+                }
+
+                $translations = $args['translations'];
+
+                // Validate all terms exist and have languages assigned
+                $validated_translations = array();
+                foreach ($translations as $lang_slug => $term_id) {
+                    $lang_slug = sanitize_key($lang_slug);
+                    $term_id = intval($term_id);
+
+                    // Verify term exists
+                    $term = get_term($term_id);
+                    if (is_wp_error($term) || !$term) {
+                        $r['error'] = array('code' => -42600, 'message' => 'Term not found: ' . $term_id);
+                        break 2;
+                    }
+
+                    // Verify term has language assigned
+                    $term_lang = wp_get_object_terms($term_id, 'term_language', array('fields' => 'slugs'));
+                    if (is_wp_error($term_lang)) {
+                        $r['error'] = array('code' => $term_lang->get_error_code(), 'message' => $term_lang->get_error_message());
+                        break 2;
+                    }
+                    if (empty($term_lang)) {
+                        $r['error'] = array('code' => -42600, 'message' => 'Term ' . $term_id . ' has no language assigned. Set language first.');
+                        break 2;
+                    }
+
+                    // Verify language slug matches assigned language
+                    if ($term_lang[0] !== $lang_slug) {
+                        $r['error'] = array('code' => -42600, 'message' => 'Term ' . $term_id . ' language mismatch: expected "' . $lang_slug . '", got "' . $term_lang[0] . '"');
+                        break 2;
+                    }
+
+                    // Verify no duplicate languages
+                    if (isset($validated_translations[$lang_slug])) {
+                        $r['error'] = array('code' => -42600, 'message' => 'Duplicate language in translations: ' . $lang_slug);
+                        break 2;
+                    }
+
+                    $validated_translations[$lang_slug] = $term_id;
+                }
+
+                // If validation failed, error was already set
+                if (isset($r['error'])) {
+                    break;
+                }
+
+                // Create or update translation group term
+                // First, check if any term already has a translation group
+                $existing_group_term = null;
+                foreach ($validated_translations as $term_id) {
+                    $groups = wp_get_object_terms($term_id, 'term_translations');
+                    if (!is_wp_error($groups) && !empty($groups)) {
+                        $existing_group_term = $groups[0];
+                        break;
+                    }
+                }
+
+                if ($existing_group_term) {
+                    // Update existing translation group
+                    $group_slug = $existing_group_term->slug;
+                    $update_result = wp_update_term($existing_group_term->term_id, 'term_translations', array(
+                        'description' => serialize($validated_translations),
+                    ));
+
+                    if (is_wp_error($update_result)) {
+                        $r['error'] = array('code' => $update_result->get_error_code(), 'message' => $update_result->get_error_message());
+                        break;
+                    }
+
+                    $group_term_id = $existing_group_term->term_id;
+                } else {
+                    // Create new translation group with unique slug
+                    $group_slug = 'pll_' . uniqid();
+                    $new_group = wp_insert_term($group_slug, 'term_translations', array(
+                        'description' => serialize($validated_translations),
+                        'slug' => $group_slug,
+                    ));
+
+                    if (is_wp_error($new_group)) {
+                        $r['error'] = array('code' => $new_group->get_error_code(), 'message' => $new_group->get_error_message());
+                        break;
+                    }
+
+                    $group_term_id = $new_group['term_id'];
+                }
+
+                // Link all terms to the translation group
+                foreach ($validated_translations as $term_id) {
+                    $link_result = wp_set_object_terms($term_id, (int) $group_term_id, 'term_translations', false);
+                    if (is_wp_error($link_result)) {
+                        $r['error'] = array('code' => $link_result->get_error_code(), 'message' => $link_result->get_error_message());
+                        break 2;
+                    }
+                }
+
+                $addResultText($r, 'Linked ' . count($validated_translations) . ' terms as translations: ' . wp_json_encode($validated_translations, JSON_PRETTY_PRINT));
+                break;
+
             default:
                 // Try to route to WooCommerce modules if tool starts with wc_
                 if ( strpos( $tool, 'wc_' ) === 0 && class_exists( 'WooCommerce' ) ) {

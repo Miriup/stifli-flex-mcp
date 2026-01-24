@@ -2,8 +2,8 @@
 /*
 Plugin Name: StifLi Flex MCP
 Plugin URI: https://github.com/estebanstifli/stifli-flex-mcp
-Description: Transform your WordPress site into a Model Context Protocol (MCP) server. Expose 117 tools (55 WordPress, 61 WooCommerce, 1 Core) that AI agents like ChatGPT, Claude, and LibreChat can use to manage your WordPress and WooCommerce site via JSON-RPC 2.0.
-Version: 1.0.4
+Description: Transform your WordPress site into a Model Context Protocol (MCP) server. Expose 124 tools (62 WordPress, 61 WooCommerce, 1 Core) including Polylang language support that AI agents like ChatGPT, Claude, and LibreChat can use to manage your WordPress and WooCommerce site via JSON-RPC 2.0.
+Version: 1.0.5
 Author: estebandestifli
 Requires PHP: 7.4
 License: GPL v2 or later
@@ -572,7 +572,16 @@ function stifli_flex_mcp_seed_initial_tools() {
 	$tools[] = array('wc_create_webhook', 'Create a new webhook.', 'WooCommerce - Webhooks', 1);
 	$tools[] = array('wc_update_webhook', 'Update a webhook.', 'WooCommerce - Webhooks', 1);
 	$tools[] = array('wc_delete_webhook', 'Delete a webhook.', 'WooCommerce - Webhooks', 1);
-	
+
+	// Polylang Language Support
+	$tools[] = array('pll_get_languages', 'Get all configured Polylang languages.', 'Polylang - Languages', 1);
+	$tools[] = array('pll_set_post_language', 'Set language for a post.', 'Polylang - Languages', 1);
+	$tools[] = array('pll_set_term_language', 'Set language for a term.', 'Polylang - Languages', 1);
+	$tools[] = array('pll_get_post_translations', 'Get translations for a post.', 'Polylang - Translations', 1);
+	$tools[] = array('pll_get_term_translations', 'Get translations for a term.', 'Polylang - Translations', 1);
+	$tools[] = array('pll_link_post_translations', 'Link posts as translations.', 'Polylang - Translations', 1);
+	$tools[] = array('pll_link_term_translations', 'Link terms as translations.', 'Polylang - Translations', 1);
+
 	foreach ($tools as $tool) {
 		$wpdb->insert(
 			$table,
@@ -631,6 +640,8 @@ function stifli_flex_mcp_seed_system_profiles() {
 				// Plugins & Themes
 				'wp_list_plugins',
 				'wp_get_themes',
+				// Polylang (read-only)
+				'pll_get_languages', 'pll_get_post_translations', 'pll_get_term_translations',
 			),
 		),
 		array(
@@ -675,6 +686,10 @@ function stifli_flex_mcp_seed_system_profiles() {
 				'wp_get_post_types',
 				// Site Health (1)
 				'wp_get_site_health',
+				// Polylang (7)
+				'pll_get_languages', 'pll_set_post_language', 'pll_set_term_language',
+				'pll_get_post_translations', 'pll_get_term_translations',
+				'pll_link_post_translations', 'pll_link_term_translations',
 			),
 		),
 		array(
@@ -777,6 +792,8 @@ function stifli_flex_mcp_seed_system_profiles() {
 				'wc_get_shipping_zones', 'wc_get_shipping_zone_methods',
 				'wc_get_payment_gateways',
 				'wc_get_webhooks',
+				// Polylang (read-only)
+				'pll_get_languages', 'pll_get_post_translations', 'pll_get_term_translations',
 			),
 		),
 		array(

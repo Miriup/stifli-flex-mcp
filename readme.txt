@@ -4,12 +4,12 @@ Donate link: https://github.com/estebanstifli/stifli-flex-mcp
 Tags: mcp, chatgpt, ai, automation, rest-api
 Requires at least: 5.8
 Tested up to: 6.9
-Stable tag: 1.0.4
+Stable tag: 1.0.5
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Transform your WordPress site into an AI-powered Model Context Protocol (MCP) server with 117 tools for ChatGPT, Claude, and other AI agents.
+Transform your WordPress site into an AI-powered Model Context Protocol (MCP) server with 124 tools for ChatGPT, Claude, and other AI agents.
 
 == Description ==
 
@@ -17,8 +17,9 @@ StifLi Flex MCP transforms your WordPress site into a powerful Model Context Pro
 
 **Key Features:**
 
-* 55 WordPress tools (posts, pages, comments, media, taxonomies, options)
+* 62 WordPress tools (posts, pages, comments, media, taxonomies, options)
 * 61 WooCommerce tools (products, orders, coupons, shipping, taxes, webhooks)
+* 7 Polylang tools (language management, translation linking for posts and terms)
 * JSON-RPC 2.0 compliant REST endpoint
 * Server-Sent Events (SSE) support for real-time streaming
 * Profile-based tool management (8 predefined profiles + custom profiles)
@@ -110,6 +111,10 @@ Yes! You can:
 
 Yes! The plugin includes 61 WooCommerce-specific tools. WooCommerce tools will only function when WooCommerce is installed and active.
 
+= Does this work with Polylang? =
+
+Yes! The plugin includes 7 Polylang-specific tools for managing multilingual content. Polylang tools will only function when Polylang is installed and active.
+
 = How do I troubleshoot connection issues? =
 
 1. Check the Settings tab for test commands
@@ -118,9 +123,9 @@ Yes! The plugin includes 61 WooCommerce-specific tools. WooCommerce tools will o
 4. Check WAF/CDN settings (may block long-lived connections)
 5. Review debug.log with WP_DEBUG enabled
 
-= Can I use this without WooCommerce? =
+= Can I use this without WooCommerce or Polylang? =
 
-Absolutely! The 55 WordPress tools work independently. WooCommerce tools are optional.
+Absolutely! The 62 WordPress tools work independently. WooCommerce and Polylang tools are optional and only activate when their respective plugins are installed.
 
 == Screenshots ==
 
@@ -131,6 +136,18 @@ Absolutely! The 55 WordPress tools work independently. WooCommerce tools are opt
 
 
 == Changelog ==
+= 1.0.5 =
+* New: Polylang language support with 7 new tools for multilingual content management
+* New: pll_get_languages - List all configured Polylang languages
+* New: pll_set_post_language - Assign language to posts
+* New: pll_set_term_language - Assign language to taxonomy terms
+* New: pll_get_post_translations - Get translation maps for posts
+* New: pll_get_term_translations - Get translation maps for terms
+* New: pll_link_post_translations - Link posts as translations
+* New: pll_link_term_translations - Link terms as translations
+* Updated: Total tools count increased from 117 to 124
+* Updated: Polylang tools integrated into WordPress profiles
+
 = 1.0.4 =
 * New: Debug logging system with dedicated log file (wp-content/uploads/sflmcp-logs/)
 * New: Logs tab in admin UI to enable/disable logging and view debug logs
