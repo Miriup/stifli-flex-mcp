@@ -598,6 +598,116 @@ function stifli_flex_mcp_seed_initial_tools() {
 	}
 }
 
+function stifli_flex_mcp_maybe_add_polylang_tools() {
+	global $wpdb;
+	$table = $wpdb->prefix . 'sflmcp_tools';
+
+	// Check if table exists
+	$like = $wpdb->esc_like($table);
+	$exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $like));
+	if ($exists !== $table) {
+		return; // Table doesn't exist yet
+	}
+
+	// Check if Polylang tools already exist
+	$pll_count = $wpdb->get_var($wpdb->prepare(
+		"SELECT COUNT(*) FROM {$table} WHERE tool_name LIKE %s",
+		'pll_%'
+	));
+
+	if ($pll_count > 0) {
+		return; // Already added
+	}
+
+	$now = current_time('mysql', true);
+
+	// Add Polylang tools
+	$polylang_tools = array(
+		array('pll_get_languages', 'Get all configured Polylang languages.', 'Polylang - Languages', 1),
+		array('pll_set_post_language', 'Set language for a post.', 'Polylang - Languages', 1),
+		array('pll_set_term_language', 'Set language for a term.', 'Polylang - Languages', 1),
+		array('pll_get_post_translations', 'Get translations for a post.', 'Polylang - Translations', 1),
+		array('pll_get_term_translations', 'Get translations for a term.', 'Polylang - Translations', 1),
+		array('pll_link_post_translations', 'Link posts as translations.', 'Polylang - Translations', 1),
+		array('pll_link_term_translations', 'Link terms as translations.', 'Polylang - Translations', 1),
+	);
+
+	foreach ($polylang_tools as $tool) {
+		$wpdb->insert(
+			$table,
+			array(
+				'tool_name' => $tool[0],
+				'tool_description' => $tool[1],
+				'category' => $tool[2],
+				'enabled' => $tool[3],
+				'created_at' => $now,
+				'updated_at' => $now,
+			),
+			array('%s', '%s', '%s', '%d', '%s', '%s')
+		);
+	}
+}
+
+function stifli_flex_mcp_maybe_add_polylang_to_system_profiles() {
+	global $wpdb;
+	$profiles_table = $wpdb->prefix . 'sflmcp_profiles';
+	$profile_tools_table = $wpdb->prefix . 'sflmcp_profile_tools';
+
+	// Check if tables exist
+	$like_profiles = $wpdb->esc_like($profiles_table);
+	$profiles_exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $like_profiles));
+	if ($profiles_exists !== $profiles_table) {
+		return; // Tables don't exist yet
+	}
+
+	// Define Polylang tools to add to each profile
+	$polylang_read_tools = array('pll_get_languages', 'pll_get_post_translations', 'pll_get_term_translations');
+	$polylang_write_tools = array('pll_set_post_language', 'pll_set_term_language', 'pll_link_post_translations', 'pll_link_term_translations');
+	$polylang_all_tools = array_merge($polylang_read_tools, $polylang_write_tools);
+
+	$now = current_time('mysql', true);
+
+	// Get system profiles
+	$system_profiles = $wpdb->get_results(
+		"SELECT id, profile_name FROM {$profiles_table} WHERE is_system = 1",
+		ARRAY_A
+	);
+
+	foreach ($system_profiles as $profile) {
+		$profile_id = $profile['id'];
+		$profile_name = $profile['profile_name'];
+
+		// Determine which Polylang tools to add based on profile name
+		$tools_to_add = array();
+		if ($profile_name === 'WordPress Read Only' || $profile_name === 'Safe Mode' || $profile_name === 'WooCommerce Read Only') {
+			$tools_to_add = $polylang_read_tools;
+		} elseif ($profile_name === 'WordPress Full Management' || $profile_name === 'Complete Site') {
+			$tools_to_add = $polylang_all_tools;
+		}
+
+		// Add tools to profile if not already present
+		foreach ($tools_to_add as $tool_name) {
+			$exists = $wpdb->get_var($wpdb->prepare(
+				"SELECT COUNT(*) FROM {$profile_tools_table} WHERE profile_id = %d AND tool_name = %s",
+				$profile_id,
+				$tool_name
+			));
+
+			if (!$exists) {
+				$wpdb->insert(
+					$profile_tools_table,
+					array(
+						'profile_id' => $profile_id,
+						'tool_name' => $tool_name,
+						'created_at' => $now,
+					),
+					array('%d', '%s', '%s')
+				);
+			}
+		}
+	}
+}
+
 function stifli_flex_mcp_seed_system_profiles() {
 	global $wpdb;
 	$profiles_table = $wpdb->prefix . 'sflmcp_profiles';
@@ -881,10 +991,12 @@ function stifli_flex_mcp_activate() {
 	stifli_flex_mcp_maybe_create_profiles_table();
 	stifli_flex_mcp_maybe_create_profile_tools_table();
 	stifli_flex_mcp_seed_initial_tools();
+	stifli_flex_mcp_maybe_add_polylang_tools();
 	stifli_flex_mcp_seed_system_profiles();
+	stifli_flex_mcp_maybe_add_polylang_to_system_profiles();
 	stifli_flex_mcp_sync_tool_token_estimates();
 	stifli_flex_mcp_ensure_clean_queue_event();
-	
+
 	// Authentication now uses WordPress Application Passwords (no custom token needed)
 }
 
