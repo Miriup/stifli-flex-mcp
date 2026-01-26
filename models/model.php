@@ -1031,7 +1031,6 @@ class StifliFlexMcpModel {
                             'translations' => array(
                                 'type' => 'object',
                                 'description' => 'Object mapping language slugs to post IDs (e.g., {"en": 123, "es": 456, "de": 789})',
-                                'additionalProperties' => array('type' => 'integer'),
                             ),
                         ),
                         'required' => array('translations'),
@@ -1046,7 +1045,6 @@ class StifliFlexMcpModel {
                             'translations' => array(
                                 'type' => 'object',
                                 'description' => 'Object mapping language slugs to term IDs (e.g., {"en": 12, "es": 34, "de": 56})',
-                                'additionalProperties' => array('type' => 'integer'),
                             ),
                         ),
                         'required' => array('translations'),
