@@ -1203,7 +1203,11 @@ class StifliFlexMcpModel {
                     $q['paged'] = max(1, intval($args['paged']));
                 }
                 // Polylang language filter
-                if (!empty($args['language']) && function_exists('pll_languages_list')) {
+                if (!empty($args['language'])) {
+                    if (!function_exists('pll_languages_list')) {
+                        $r['error'] = array('code' => 'polylang_not_installed', 'message' => 'Language filtering requires Polylang plugin to be installed and active.');
+                        break;
+                    }
                     $q['lang'] = sanitize_key($args['language']);
                 }
                 $date = array();
@@ -1336,7 +1340,11 @@ class StifliFlexMcpModel {
                     $pargs['offset'] = max(0, intval($args['offset']));
                 }
                 // Polylang language filter
-                if (!empty($args['language']) && function_exists('pll_languages_list')) {
+                if (!empty($args['language'])) {
+                    if (!function_exists('pll_languages_list')) {
+                        $r['error'] = array('code' => 'polylang_not_installed', 'message' => 'Language filtering requires Polylang plugin to be installed and active.');
+                        break;
+                    }
                     $pargs['lang'] = sanitize_key($args['language']);
                 }
                 $list = array();
@@ -2045,7 +2053,11 @@ class StifliFlexMcpModel {
                 $limit = max(1, intval($utils::getArrayValue($args, 'limit', 10, 1)));
                 $query_args = array('s' => $s, 'posts_per_page' => $limit);
                 // Polylang language filter
-                if (!empty($args['language']) && function_exists('pll_languages_list')) {
+                if (!empty($args['language'])) {
+                    if (!function_exists('pll_languages_list')) {
+                        $r['error'] = array('code' => 'polylang_not_installed', 'message' => 'Language filtering requires Polylang plugin to be installed and active.');
+                        break;
+                    }
                     $query_args['lang'] = sanitize_key($args['language']);
                 }
                 $q = new WP_Query($query_args);
