@@ -19,7 +19,7 @@ class StifliFlexMcpModel {
     private function getIntentForTool(string $name): array {
         // Escritura/mutación
         $WRITE = array(
-            'wp_create_post','wp_update_post','wp_delete_post',
+            'wp_create_post','wp_update_post','wp_delete_post','wp_update_post_blocks',
             'wp_create_comment','wp_update_comment','wp_delete_comment',
             // Removed for WordPress.org compliance: wp_create_user, wp_update_user, wp_delete_user
             'wp_upload_image_from_url',
@@ -249,6 +249,73 @@ class StifliFlexMcpModel {
                             'force' => array('type' => 'boolean'),
                         ),
                         'required' => array('ID'),
+                    ),
+                ),
+
+                // Large Content Handling Tools
+                'wp_get_post_meta_summary' => array(
+                    'name' => 'wp_get_post_meta_summary',
+                    'description' => 'Get post metadata and summary without full content. Returns ID, title, status, type, excerpt, word count, block count, and character count - useful for assessing post size before loading full content.',
+                    'inputSchema' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'ID' => array('type' => 'integer', 'description' => 'Post ID to analyze'),
+                        ),
+                        'required' => array('ID'),
+                    ),
+                ),
+                'wp_analyze_post_size' => array(
+                    'name' => 'wp_analyze_post_size',
+                    'description' => 'Analyze post size and structure for large content handling. Returns total length, estimated tokens, block count, and per-block size information. Essential for planning how to handle large posts efficiently.',
+                    'inputSchema' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'ID' => array('type' => 'integer', 'description' => 'Post ID to analyze'),
+                        ),
+                        'required' => array('ID'),
+                    ),
+                ),
+                'wp_get_post_blocks' => array(
+                    'name' => 'wp_get_post_blocks',
+                    'description' => 'Get parsed Gutenberg blocks as array. Optionally retrieve only specific blocks by index to reduce context usage. Each block includes index, blockName, innerHTML, innerContent, attrs, and innerBlocks count.',
+                    'inputSchema' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'ID' => array('type' => 'integer', 'description' => 'Post ID'),
+                            'block_indices' => array(
+                                'type' => 'array',
+                                'items' => array('type' => 'integer'),
+                                'description' => 'Optional: Only return specific block indices (0-based). If omitted, returns all blocks.',
+                            ),
+                            'include_rendered' => array(
+                                'type' => 'boolean',
+                                'description' => 'Optional: Include rendered HTML output for each block (default: false)',
+                            ),
+                        ),
+                        'required' => array('ID'),
+                    ),
+                ),
+                'wp_update_post_blocks' => array(
+                    'name' => 'wp_update_post_blocks',
+                    'description' => 'Update specific Gutenberg blocks without replacing entire post content. Allows surgical edits to large posts by targeting individual blocks by index. Block content must be valid Gutenberg block markup.',
+                    'inputSchema' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'ID' => array('type' => 'integer', 'description' => 'Post ID'),
+                            'blocks' => array(
+                                'type' => 'array',
+                                'items' => array(
+                                    'type' => 'object',
+                                    'properties' => array(
+                                        'index' => array('type' => 'integer', 'description' => 'Block index (0-based)'),
+                                        'content' => array('type' => 'string', 'description' => 'New block content in Gutenberg format (e.g., <!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->)'),
+                                    ),
+                                    'required' => array('index', 'content'),
+                                ),
+                                'description' => 'Array of blocks to update with their indices and new content',
+                            ),
+                        ),
+                        'required' => array('ID', 'blocks'),
                     ),
                 ),
 
@@ -1163,6 +1230,7 @@ class StifliFlexMcpModel {
             // posts
             'wp_create_post' => 'edit_posts',
             'wp_update_post' => 'edit_posts',
+            'wp_update_post_blocks' => 'edit_posts',
             'wp_delete_post' => 'delete_posts',
             // pages
             'wp_create_page' => 'edit_pages',
@@ -1413,7 +1481,235 @@ class StifliFlexMcpModel {
                     $r['error'] = array('code' => -42603, 'message' => 'Deletion failed');
                 }
                 break;
-            
+
+            // Large Content Handling Tools
+            case 'wp_get_post_meta_summary':
+                if (empty($args['ID'])) {
+                    $r['error'] = array('code' => -42602, 'message' => 'ID required');
+                    break;
+                }
+                $p = get_post(intval($args['ID']));
+                if (!$p) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Post not found');
+                    break;
+                }
+                $content = $p->post_content;
+                $blocks = function_exists('parse_blocks') ? parse_blocks($content) : array();
+                // Filter out empty/null blocks
+                $blocks = array_filter($blocks, function($b) {
+                    return !empty($b['blockName']);
+                });
+                $out = array(
+                    'ID' => $p->ID,
+                    'post_title' => $p->post_title,
+                    'post_status' => $p->post_status,
+                    'post_type' => $p->post_type,
+                    'post_excerpt' => $postExcerpt($p),
+                    'post_date' => $p->post_date,
+                    'post_modified' => $p->post_modified,
+                    'permalink' => get_permalink($p),
+                    'word_count' => str_word_count(wp_strip_all_tags($content)),
+                    'char_count' => strlen($content),
+                    'block_count' => count($blocks),
+                    'estimated_tokens' => intval(strlen($content) / 4),
+                );
+                $addResultText($r, wp_json_encode($out, JSON_PRETTY_PRINT));
+                break;
+
+            case 'wp_analyze_post_size':
+                if (empty($args['ID'])) {
+                    $r['error'] = array('code' => -42602, 'message' => 'ID required');
+                    break;
+                }
+                $p = get_post(intval($args['ID']));
+                if (!$p) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Post not found');
+                    break;
+                }
+                $content = $p->post_content;
+                $blocks = function_exists('parse_blocks') ? parse_blocks($content) : array();
+
+                $analysis = array(
+                    'post_id' => $p->ID,
+                    'post_title' => $p->post_title,
+                    'post_type' => $p->post_type,
+                    'total_length' => strlen($content),
+                    'estimated_tokens' => intval(strlen($content) / 4),
+                    'word_count' => str_word_count(wp_strip_all_tags($content)),
+                    'block_count' => 0,
+                    'blocks' => array(),
+                );
+
+                $block_index = 0;
+                foreach ($blocks as $block) {
+                    // Skip empty/null blocks (whitespace between blocks)
+                    if (empty($block['blockName'])) {
+                        continue;
+                    }
+                    $block_html = function_exists('render_block') ? render_block($block) : ($block['innerHTML'] ?? '');
+                    $block_length = strlen($block_html);
+                    $analysis['blocks'][] = array(
+                        'index' => $block_index,
+                        'type' => $block['blockName'],
+                        'length' => $block_length,
+                        'estimated_tokens' => intval($block_length / 4),
+                        'inner_blocks_count' => count($block['innerBlocks'] ?? array()),
+                    );
+                    $block_index++;
+                }
+                $analysis['block_count'] = $block_index;
+
+                $addResultText($r, wp_json_encode($analysis, JSON_PRETTY_PRINT));
+                break;
+
+            case 'wp_get_post_blocks':
+                if (empty($args['ID'])) {
+                    $r['error'] = array('code' => -42602, 'message' => 'ID required');
+                    break;
+                }
+                $p = get_post(intval($args['ID']));
+                if (!$p) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Post not found');
+                    break;
+                }
+
+                if (!function_exists('parse_blocks')) {
+                    $r['error'] = array('code' => -42604, 'message' => 'parse_blocks function not available. WordPress 5.0+ required.');
+                    break;
+                }
+
+                $blocks = parse_blocks($p->post_content);
+                $block_indices = isset($args['block_indices']) && is_array($args['block_indices']) ? $args['block_indices'] : null;
+                $include_rendered = !empty($args['include_rendered']);
+
+                $result = array(
+                    'post_id' => $p->ID,
+                    'post_title' => $p->post_title,
+                    'total_blocks' => 0,
+                    'blocks' => array(),
+                );
+
+                $actual_index = 0;
+                foreach ($blocks as $block) {
+                    // Skip empty/null blocks (whitespace between blocks)
+                    if (empty($block['blockName'])) {
+                        continue;
+                    }
+
+                    // Filter by indices if specified
+                    if ($block_indices !== null && !in_array($actual_index, $block_indices, true)) {
+                        $actual_index++;
+                        continue;
+                    }
+
+                    $block_data = array(
+                        'index' => $actual_index,
+                        'blockName' => $block['blockName'],
+                        'innerHTML' => $block['innerHTML'] ?? '',
+                        'innerContent' => $block['innerContent'] ?? array(),
+                        'attrs' => $block['attrs'] ?? array(),
+                        'innerBlocks_count' => count($block['innerBlocks'] ?? array()),
+                    );
+
+                    if ($include_rendered && function_exists('render_block')) {
+                        $block_data['rendered'] = render_block($block);
+                    }
+
+                    $result['blocks'][] = $block_data;
+                    $actual_index++;
+                }
+                $result['total_blocks'] = $actual_index;
+
+                $addResultText($r, wp_json_encode($result, JSON_PRETTY_PRINT));
+                break;
+
+            case 'wp_update_post_blocks':
+                if (empty($args['ID'])) {
+                    $r['error'] = array('code' => -42602, 'message' => 'ID required');
+                    break;
+                }
+                if (empty($args['blocks']) || !is_array($args['blocks'])) {
+                    $r['error'] = array('code' => -42602, 'message' => 'blocks array required');
+                    break;
+                }
+
+                $p = get_post(intval($args['ID']));
+                if (!$p) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Post not found');
+                    break;
+                }
+
+                if (!function_exists('parse_blocks') || !function_exists('serialize_blocks')) {
+                    $r['error'] = array('code' => -42604, 'message' => 'Block functions not available. WordPress 5.0+ required.');
+                    break;
+                }
+
+                $blocks = parse_blocks($p->post_content);
+
+                // Build a map of actual block indices (skipping empty blocks)
+                $block_map = array();
+                $actual_index = 0;
+                foreach ($blocks as $raw_index => $block) {
+                    if (empty($block['blockName'])) {
+                        continue;
+                    }
+                    $block_map[$actual_index] = $raw_index;
+                    $actual_index++;
+                }
+
+                $updated_count = 0;
+                $errors = array();
+
+                foreach ($args['blocks'] as $update) {
+                    if (!isset($update['index']) || !isset($update['content'])) {
+                        $errors[] = 'Invalid block update: missing index or content';
+                        continue;
+                    }
+
+                    $target_index = intval($update['index']);
+                    if (!isset($block_map[$target_index])) {
+                        $errors[] = 'Block index ' . $target_index . ' not found';
+                        continue;
+                    }
+
+                    $raw_index = $block_map[$target_index];
+                    $new_content = $update['content'];
+
+                    // Parse the new block content
+                    $new_blocks = parse_blocks($new_content);
+                    if (empty($new_blocks) || empty($new_blocks[0]['blockName'])) {
+                        $errors[] = 'Invalid block content for index ' . $target_index;
+                        continue;
+                    }
+
+                    // Replace the block
+                    $blocks[$raw_index] = $new_blocks[0];
+                    $updated_count++;
+                }
+
+                if ($updated_count > 0) {
+                    // Serialize and update
+                    $new_content = serialize_blocks($blocks);
+                    $update_result = wp_update_post(array(
+                        'ID' => $p->ID,
+                        'post_content' => $new_content,
+                    ), true);
+
+                    if (is_wp_error($update_result)) {
+                        $r['error'] = array('code' => $update_result->get_error_code(), 'message' => $update_result->get_error_message());
+                        break;
+                    }
+                }
+
+                $result = array(
+                    'success' => $updated_count > 0,
+                    'post_id' => $p->ID,
+                    'updated_blocks' => $updated_count,
+                    'errors' => $errors,
+                );
+                $addResultText($r, wp_json_encode($result, JSON_PRETTY_PRINT));
+                break;
+
             // Pages (son posts con post_type='page')
             case 'wp_get_pages':
                 $pargs = array(
