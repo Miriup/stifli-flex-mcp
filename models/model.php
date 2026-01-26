@@ -173,7 +173,7 @@ class StifliFlexMcpModel {
                 // Posts (lectura)
                 'wp_get_posts' => array(
                     'name' => 'wp_get_posts',
-                    'description' => 'List posts with filters.',
+                    'description' => 'List posts with filters. Supports language filtering via Polylang.',
                     'inputSchema' => array(
                         'type' => 'object',
                         'properties' => array(
@@ -185,6 +185,7 @@ class StifliFlexMcpModel {
                             'paged'       => array('type' => 'integer'),
                             'after'       => array('type' => 'string'),
                             'before'      => array('type' => 'string'),
+                            'language'    => array('type' => 'string', 'description' => 'Polylang language slug (e.g., \'de\', \'en\', \'pl\'). Optional - filters posts by language.'),
                         ),
                         'required' => array(),
                     ),
@@ -601,12 +602,13 @@ class StifliFlexMcpModel {
                 // Búsqueda y red
                 'search' => array(
                     'name' => 'search',
-                    'description' => 'Simple search across posts (q or query param).',
+                    'description' => 'Simple search across posts (q or query param). Supports language filtering via Polylang.',
                     'inputSchema' => array(
                         'type' => 'object',
                         'properties' => array(
-                            'q'     => array('type' => 'string'),
-                            'limit' => array('type' => 'integer'),
+                            'q'        => array('type' => 'string'),
+                            'limit'    => array('type' => 'integer'),
+                            'language' => array('type' => 'string', 'description' => 'Polylang language slug (e.g., \'de\', \'en\', \'pl\'). Optional - filters search results by language.'),
                         ),
                         'required' => array(),
                     ),
@@ -629,7 +631,7 @@ class StifliFlexMcpModel {
                 // Pages
                 'wp_get_pages' => array(
                     'name' => 'wp_get_pages',
-                    'description' => 'List pages with filters (post_status, search, limit, offset, orderby, order).',
+                    'description' => 'List pages with filters (post_status, search, limit, offset, orderby, order). Supports language filtering via Polylang.',
                     'inputSchema' => array(
                         'type' => 'object',
                         'properties' => array(
@@ -639,6 +641,7 @@ class StifliFlexMcpModel {
                             'offset'      => array('type' => 'integer'),
                             'orderby'     => array('type' => 'string'),
                             'order'       => array('type' => 'string'),
+                            'language'    => array('type' => 'string', 'description' => 'Polylang language slug (e.g., \'de\', \'en\', \'pl\'). Optional - filters pages by language.'),
                         ),
                         'required' => array(),
                     ),
@@ -1199,6 +1202,10 @@ class StifliFlexMcpModel {
                 if (isset($args['paged'])) {
                     $q['paged'] = max(1, intval($args['paged']));
                 }
+                // Polylang language filter
+                if (!empty($args['language']) && function_exists('pll_languages_list')) {
+                    $q['lang'] = sanitize_key($args['language']);
+                }
                 $date = array();
                 if (!empty($args['after'])) {
                     $date['after'] = $args['after'];
@@ -1327,6 +1334,10 @@ class StifliFlexMcpModel {
                 }
                 if (isset($args['offset'])) {
                     $pargs['offset'] = max(0, intval($args['offset']));
+                }
+                // Polylang language filter
+                if (!empty($args['language']) && function_exists('pll_languages_list')) {
+                    $pargs['lang'] = sanitize_key($args['language']);
                 }
                 $list = array();
                 foreach (get_posts($pargs) as $p) {
@@ -2032,7 +2043,12 @@ class StifliFlexMcpModel {
             case 'search':
                 $s = sanitize_text_field($utils::getArrayValue($args, 'q', $utils::getArrayValue($args, 'query', '')));
                 $limit = max(1, intval($utils::getArrayValue($args, 'limit', 10, 1)));
-                $q = new WP_Query(array('s' => $s, 'posts_per_page' => $limit));
+                $query_args = array('s' => $s, 'posts_per_page' => $limit);
+                // Polylang language filter
+                if (!empty($args['language']) && function_exists('pll_languages_list')) {
+                    $query_args['lang'] = sanitize_key($args['language']);
+                }
+                $q = new WP_Query($query_args);
                 $out = array();
                 foreach ($q->posts as $p) { $out[] = array('ID' => $p->ID, 'post_title' => $p->post_title, 'excerpt' => $postExcerpt($p), 'permalink' => get_permalink($p)); }
                 $addResultText($r, wp_json_encode($out, JSON_PRETTY_PRINT));

@@ -4,7 +4,7 @@ Donate link: https://github.com/estebanstifli/stifli-flex-mcp
 Tags: mcp, chatgpt, ai, automation, rest-api
 Requires at least: 5.8
 Tested up to: 6.9
-Stable tag: 1.0.4
+Stable tag: 1.0.5
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -122,6 +122,18 @@ Yes! The plugin includes 61 WooCommerce-specific tools. WooCommerce tools will o
 
 Absolutely! The 55 WordPress tools work independently. WooCommerce tools are optional.
 
+= Does this work with Polylang? =
+
+Yes! The plugin supports Polylang language filtering. When Polylang is installed and active, you can filter posts, pages, and search results by language using the optional `language` parameter:
+
+* `wp_get_posts`: Add `language: "de"` to get only German posts
+* `wp_get_pages`: Add `language: "en"` to get only English pages
+* `search`: Add `language: "pl"` to search only Polish content
+
+Example: `wp_get_posts(post_type="post", language="de")` returns only German posts.
+
+If the `language` parameter is not specified, all languages are returned (backward compatible). This reduces token usage and API calls by filtering directly at the database level instead of post-processing.
+
 == Screenshots ==
 
 1. Settings tab - Setup instructions and endpoint URLs
@@ -131,6 +143,12 @@ Absolutely! The 55 WordPress tools work independently. WooCommerce tools are opt
 
 
 == Changelog ==
+= 1.0.5 =
+* New: Polylang language filtering support for wp_get_posts, wp_get_pages, and search tools
+* New: Optional 'language' parameter to filter content by Polylang language slug
+* Enhancement: Improved performance by filtering at database level instead of post-processing
+* Compatible: Works with both Polylang Free and Polylang Pro
+
 = 1.0.4 =
 * New: Debug logging system with dedicated log file (wp-content/uploads/sflmcp-logs/)
 * New: Logs tab in admin UI to enable/disable logging and view debug logs
