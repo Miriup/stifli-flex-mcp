@@ -2,7 +2,7 @@
 /*
 Plugin Name: StifLi Flex MCP
 Plugin URI: https://github.com/estebanstifli/stifli-flex-mcp
-Description: Transform your WordPress site into a Model Context Protocol (MCP) server. Expose 124 tools (62 WordPress, 61 WooCommerce, 1 Core) including Polylang language support that AI agents like ChatGPT, Claude, and LibreChat can use to manage your WordPress and WooCommerce site via JSON-RPC 2.0.
+Description: Transform your WordPress site into a Model Context Protocol (MCP) server. Expose 124 tools (55 WordPress, 61 WooCommerce, 1 Core) that AI agents like ChatGPT, Claude, and LibreChat can use to manage your WordPress and WooCommerce site via JSON-RPC 2.0.
 Version: 1.0.5
 Author: estebandestifli
 Requires PHP: 7.4

@@ -127,6 +127,18 @@ Yes! The plugin includes 7 Polylang-specific tools for managing multilingual con
 
 Absolutely! The 62 WordPress tools work independently. WooCommerce and Polylang tools are optional and only activate when their respective plugins are installed.
 
+= Does this work with Polylang? =
+
+Yes! The plugin supports Polylang language filtering. When Polylang is installed and active, you can filter posts, pages, and search results by language using the optional `language` parameter:
+
+* `wp_get_posts`: Add `language: "de"` to get only German posts
+* `wp_get_pages`: Add `language: "en"` to get only English pages
+* `search`: Add `language: "pl"` to search only Polish content
+
+Example: `wp_get_posts(post_type="post", language="de")` returns only German posts.
+
+If the `language` parameter is not specified, all languages are returned (backward compatible). This reduces token usage and API calls by filtering directly at the database level instead of post-processing.
+
 == Screenshots ==
 
 1. Settings tab - Setup instructions and endpoint URLs
@@ -147,6 +159,10 @@ Absolutely! The 62 WordPress tools work independently. WooCommerce and Polylang 
 * New: pll_link_term_translations - Link terms as translations
 * Updated: Total tools count increased from 117 to 124
 * Updated: Polylang tools integrated into WordPress profiles
+* New: Polylang language filtering support for wp_get_posts, wp_get_pages, and search tools
+* New: Optional 'language' parameter to filter content by Polylang language slug
+* Enhancement: Improved performance by filtering at database level instead of post-processing
+* Compatible: Works with both Polylang Free and Polylang Pro
 
 = 1.0.4 =
 * New: Debug logging system with dedicated log file (wp-content/uploads/sflmcp-logs/)
