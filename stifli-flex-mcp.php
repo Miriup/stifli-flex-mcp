@@ -2,8 +2,8 @@
 /*
 Plugin Name: StifLi Flex MCP
 Plugin URI: https://github.com/estebanstifli/stifli-flex-mcp
-Description: Transform your WordPress site into a Model Context Protocol (MCP) server. Expose 117 tools (55 WordPress, 61 WooCommerce, 1 Core) that AI agents like ChatGPT, Claude, and LibreChat can use to manage your WordPress and WooCommerce site via JSON-RPC 2.0.
-Version: 1.0.4
+Description: Transform your WordPress site into a Model Context Protocol (MCP) server. Expose 121 tools (59 WordPress, 61 WooCommerce, 1 Core) that AI agents like ChatGPT, Claude, and LibreChat can use to manage your WordPress and WooCommerce site via JSON-RPC 2.0.
+Version: 1.0.5
 Author: estebandestifli
 Requires PHP: 7.4
 License: GPL v2 or later
@@ -387,6 +387,12 @@ function stifli_flex_mcp_seed_initial_tools() {
 		array('wp_create_post', 'Create a post. Requires post_title. Supports post_content, post_status, post_type, etc.', 'WordPress - Posts', 1),
 		array('wp_update_post', 'Update a post by ID with fields object.', 'WordPress - Posts', 1),
 		array('wp_delete_post', 'Delete a post by ID.', 'WordPress - Posts', 1),
+
+		// Large Content Handling
+		array('wp_get_post_meta_summary', 'Get post metadata and summary without full content. Returns word count, block count, etc.', 'WordPress - Large Content', 1),
+		array('wp_analyze_post_size', 'Analyze post size and structure for large content handling with per-block details.', 'WordPress - Large Content', 1),
+		array('wp_get_post_blocks', 'Get parsed Gutenberg blocks as array. Optionally retrieve only specific blocks by index.', 'WordPress - Large Content', 1),
+		array('wp_update_post_blocks', 'Update specific Gutenberg blocks without replacing entire post content.', 'WordPress - Large Content', 1),
 		
 		// Pages
 		array('wp_get_pages', 'List pages with filters (post_status, search, limit, offset, orderby, order).', 'WordPress - Pages', 1),
@@ -631,6 +637,8 @@ function stifli_flex_mcp_seed_system_profiles() {
 				// Plugins & Themes
 				'wp_list_plugins',
 				'wp_get_themes',
+				// Large Content (read-only)
+				'wp_get_post_meta_summary', 'wp_analyze_post_size', 'wp_get_post_blocks',
 			),
 		),
 		array(
@@ -675,6 +683,8 @@ function stifli_flex_mcp_seed_system_profiles() {
 				'wp_get_post_types',
 				// Site Health (1)
 				'wp_get_site_health',
+				// Large Content (4)
+				'wp_get_post_meta_summary', 'wp_analyze_post_size', 'wp_get_post_blocks', 'wp_update_post_blocks',
 			),
 		),
 		array(
