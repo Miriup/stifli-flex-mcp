@@ -2,8 +2,8 @@
 /*
 Plugin Name: StifLi Flex MCP
 Plugin URI: https://github.com/estebanstifli/stifli-flex-mcp
-Description: Transform your WordPress site into a Model Context Protocol (MCP) server. Expose 124 tools (62 WordPress, 61 WooCommerce, 1 Core) including Polylang language support that AI agents like ChatGPT, Claude, and LibreChat can use to manage your WordPress and WooCommerce site via JSON-RPC 2.0.
-Version: 1.0.5
+Description: Transform your WordPress site into a Model Context Protocol (MCP) server. Expose 125 tools (63 WordPress, 61 WooCommerce, 1 Core) including Polylang language support that AI agents like ChatGPT, Claude, and LibreChat can use to manage your WordPress and WooCommerce site via JSON-RPC 2.0.
+Version: 1.0.6
 Author: estebandestifli
 Requires PHP: 7.4
 License: GPL v2 or later
@@ -386,6 +386,7 @@ function stifli_flex_mcp_seed_initial_tools() {
 		array('wp_get_post', 'Get a single post by ID.', 'WordPress - Posts', 1),
 		array('wp_create_post', 'Create a post. Requires post_title. Supports post_content, post_status, post_type, etc.', 'WordPress - Posts', 1),
 		array('wp_update_post', 'Update a post by ID with fields object.', 'WordPress - Posts', 1),
+		array('wp_str_replace_in_post', 'Replace a unique string in post content efficiently.', 'WordPress - Posts', 1),
 		array('wp_delete_post', 'Delete a post by ID.', 'WordPress - Posts', 1),
 		
 		// Pages
@@ -648,6 +649,93 @@ function stifli_flex_mcp_maybe_add_polylang_tools() {
 	}
 }
 
+function stifli_flex_mcp_maybe_add_str_replace_tool() {
+	global $wpdb;
+	$table = $wpdb->prefix . 'sflmcp_tools';
+
+	// Check if table exists
+	$like = $wpdb->esc_like($table);
+	$exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $like));
+	if ($exists !== $table) {
+		return; // Table doesn't exist yet
+	}
+
+	// Check if tool already exists
+	$tool_exists = $wpdb->get_var($wpdb->prepare(
+		"SELECT COUNT(*) FROM {$table} WHERE tool_name = %s",
+		'wp_str_replace_in_post'
+	));
+
+	if ($tool_exists > 0) {
+		return; // Already added
+	}
+
+	$now = current_time('mysql', true);
+
+	$wpdb->insert(
+		$table,
+		array(
+			'tool_name' => 'wp_str_replace_in_post',
+			'tool_description' => 'Replace a unique string in post content efficiently.',
+			'category' => 'WordPress - Posts',
+			'enabled' => 1,
+			'created_at' => $now,
+			'updated_at' => $now,
+		),
+		array('%s', '%s', '%s', '%d', '%s', '%s')
+	);
+}
+
+function stifli_flex_mcp_maybe_add_str_replace_to_system_profiles() {
+	global $wpdb;
+	$profiles_table = $wpdb->prefix . 'sflmcp_profiles';
+	$profile_tools_table = $wpdb->prefix . 'sflmcp_profile_tools';
+
+	// Check if tables exist
+	$like_profiles = $wpdb->esc_like($profiles_table);
+	$profiles_exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $like_profiles));
+	if ($profiles_exists !== $profiles_table) {
+		return; // Tables don't exist yet
+	}
+
+	$now = current_time('mysql', true);
+
+	// Get system profiles that should have this write tool
+	$system_profiles = $wpdb->get_results(
+		"SELECT id, profile_name FROM {$profiles_table} WHERE is_system = 1",
+		ARRAY_A
+	);
+
+	foreach ($system_profiles as $profile) {
+		$profile_id = $profile['id'];
+		$profile_name = $profile['profile_name'];
+
+		// Only add to write-enabled profiles
+		if ($profile_name !== 'WordPress Full Management' && $profile_name !== 'Complete Site') {
+			continue;
+		}
+
+		// Check if tool already in profile
+		$exists = $wpdb->get_var($wpdb->prepare(
+			"SELECT COUNT(*) FROM {$profile_tools_table} WHERE profile_id = %d AND tool_name = %s",
+			$profile_id,
+			'wp_str_replace_in_post'
+		));
+
+		if (!$exists) {
+			$wpdb->insert(
+				$profile_tools_table,
+				array(
+					'profile_id' => $profile_id,
+					'tool_name' => 'wp_str_replace_in_post',
+					'created_at' => $now,
+				),
+				array('%d', '%s', '%s')
+			);
+		}
+	}
+}
+
 function stifli_flex_mcp_maybe_add_polylang_to_system_profiles() {
 	global $wpdb;
 	$profiles_table = $wpdb->prefix . 'sflmcp_profiles';
@@ -760,8 +848,8 @@ function stifli_flex_mcp_seed_system_profiles() {
 			'tools' => array(
 				// Core
 				'mcp_ping',
-				// Posts (6)
-				'wp_get_posts', 'wp_get_post', 'wp_create_post', 'wp_update_post', 'wp_delete_post',
+				// Posts (7)
+				'wp_get_posts', 'wp_get_post', 'wp_create_post', 'wp_update_post', 'wp_str_replace_in_post', 'wp_delete_post',
 				// Pages (4)
 				'wp_get_pages', 'wp_create_page', 'wp_update_page', 'wp_delete_page',
 				// Comments (4)
@@ -992,8 +1080,10 @@ function stifli_flex_mcp_activate() {
 	stifli_flex_mcp_maybe_create_profile_tools_table();
 	stifli_flex_mcp_seed_initial_tools();
 	stifli_flex_mcp_maybe_add_polylang_tools();
+	stifli_flex_mcp_maybe_add_str_replace_tool();
 	stifli_flex_mcp_seed_system_profiles();
 	stifli_flex_mcp_maybe_add_polylang_to_system_profiles();
+	stifli_flex_mcp_maybe_add_str_replace_to_system_profiles();
 	stifli_flex_mcp_sync_tool_token_estimates();
 	stifli_flex_mcp_ensure_clean_queue_event();
 
@@ -1027,7 +1117,11 @@ add_action('plugins_loaded', function() {
 	stifli_flex_mcp_maybe_create_profiles_table();
 	stifli_flex_mcp_maybe_create_profile_tools_table();
 	stifli_flex_mcp_seed_initial_tools();
+	stifli_flex_mcp_maybe_add_polylang_tools();
+	stifli_flex_mcp_maybe_add_str_replace_tool();
 	stifli_flex_mcp_seed_system_profiles();
+	stifli_flex_mcp_maybe_add_polylang_to_system_profiles();
+	stifli_flex_mcp_maybe_add_str_replace_to_system_profiles();
 	stifli_flex_mcp_sync_tool_token_estimates();
 	stifli_flex_mcp_ensure_clean_queue_event();
 	if (class_exists('StifliFlexMcp')) {

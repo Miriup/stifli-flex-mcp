@@ -19,7 +19,7 @@ class StifliFlexMcpModel {
     private function getIntentForTool(string $name): array {
         // Escritura/mutación
         $WRITE = array(
-            'wp_create_post','wp_update_post','wp_delete_post',
+            'wp_create_post','wp_update_post','wp_delete_post','wp_str_replace_in_post',
             'wp_create_comment','wp_update_comment','wp_delete_comment',
             // Removed for WordPress.org compliance: wp_create_user, wp_update_user, wp_delete_user
             'wp_upload_image_from_url',
@@ -236,6 +236,19 @@ class StifliFlexMcpModel {
                             'meta_input' => array('type' => 'object'),
                         ),
                         'required' => array('ID'),
+                    ),
+                ),
+                'wp_str_replace_in_post' => array(
+                    'name' => 'wp_str_replace_in_post',
+                    'description' => 'Replace a unique string in a WordPress post content. The old_str must appear exactly once in the post_content. This is more efficient than wp_update_post for small, targeted changes as it avoids sending the entire content.',
+                    'inputSchema' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'post_id' => array('type' => 'integer', 'description' => 'The ID of the post to edit'),
+                            'old_str' => array('type' => 'string', 'description' => 'The string to replace (must be unique in content)'),
+                            'new_str' => array('type' => 'string', 'description' => 'The new string to insert'),
+                        ),
+                        'required' => array('post_id', 'old_str', 'new_str'),
                     ),
                 ),
                 'wp_delete_post' => array(
@@ -1160,6 +1173,7 @@ class StifliFlexMcpModel {
             // posts
             'wp_create_post' => 'edit_posts',
             'wp_update_post' => 'edit_posts',
+            'wp_str_replace_in_post' => 'edit_posts',
             'wp_delete_post' => 'delete_posts',
             // pages
             'wp_create_page' => 'edit_pages',
@@ -1389,6 +1403,66 @@ class StifliFlexMcpModel {
                     }
                 }
                 $addResultText($r, 'Post #' . $u . ' updated');
+                break;
+            case 'wp_str_replace_in_post':
+                if (empty($args['post_id'])) {
+                    $r['error'] = array('code' => -42602, 'message' => 'post_id required');
+                    break;
+                }
+                if (!isset($args['old_str']) || $args['old_str'] === '') {
+                    $r['error'] = array('code' => -42602, 'message' => 'old_str required');
+                    break;
+                }
+                if (!isset($args['new_str'])) {
+                    $r['error'] = array('code' => -42602, 'message' => 'new_str required');
+                    break;
+                }
+                $str_post_id = intval($args['post_id']);
+                $str_old = $args['old_str'];
+                $str_new = $args['new_str'];
+
+                // Get the post
+                $str_post = get_post($str_post_id);
+                if (!$str_post) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Post not found', 'post_id' => $str_post_id);
+                    break;
+                }
+
+                $str_content = $str_post->post_content;
+
+                // Count occurrences
+                $str_occurrences = substr_count($str_content, $str_old);
+
+                if ($str_occurrences === 0) {
+                    $r['error'] = array('code' => -42602, 'message' => 'String not found in post content', 'post_id' => $str_post_id);
+                    break;
+                }
+
+                if ($str_occurrences > 1) {
+                    $r['error'] = array('code' => -42602, 'message' => 'String appears ' . $str_occurrences . ' times in post content. Must be unique.', 'post_id' => $str_post_id, 'occurrences' => $str_occurrences);
+                    break;
+                }
+
+                // Perform replacement
+                $str_new_content = str_replace($str_old, $str_new, $str_content);
+
+                // Update post
+                $str_result = wp_update_post(array(
+                    'ID' => $str_post_id,
+                    'post_content' => $str_new_content
+                ), true);
+
+                if (is_wp_error($str_result)) {
+                    $r['error'] = array('code' => $str_result->get_error_code(), 'message' => 'Failed to update post: ' . $str_result->get_error_message(), 'post_id' => $str_post_id);
+                    break;
+                }
+
+                $addResultText($r, wp_json_encode(array(
+                    'success' => true,
+                    'post_id' => $str_post_id,
+                    'replacements' => 1,
+                    'message' => 'String successfully replaced in post ' . $str_post_id
+                ), JSON_PRETTY_PRINT));
                 break;
             case 'wp_delete_post':
                 if (empty($args['ID'])) {
