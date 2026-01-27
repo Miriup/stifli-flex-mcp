@@ -57,7 +57,9 @@ class StifliFlexMcpModel {
             'wc_create_refund','wc_delete_refund',
             // Polylang - Language Assignment & Translation Linking
             'pll_set_post_language','pll_set_term_language',
-            'pll_link_post_translations','pll_link_term_translations'
+            'pll_link_post_translations','pll_link_term_translations',
+            'pll_add_post_translation','pll_remove_post_translation',
+            'pll_add_term_translation','pll_remove_term_translation'
         );
 
         // Lectura sensible (requiere permisos elevados o toca red externa)
@@ -1131,6 +1133,54 @@ class StifliFlexMcpModel {
                             ),
                         ),
                         'required' => array('translations'),
+                    ),
+                ),
+                'pll_add_post_translation' => array(
+                    'name' => 'pll_add_post_translation',
+                    'description' => 'Add a single translation link to a post without affecting existing translation links. Use this to incrementally add translations (e.g., add Panjabi translation to German post without losing Malayalam, Pashto links).',
+                    'inputSchema' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'post_id' => array('type' => 'integer', 'description' => 'The ID of the post to add translation link to'),
+                            'translation_post_id' => array('type' => 'integer', 'description' => 'The ID of the translated post to link'),
+                        ),
+                        'required' => array('post_id', 'translation_post_id'),
+                    ),
+                ),
+                'pll_remove_post_translation' => array(
+                    'name' => 'pll_remove_post_translation',
+                    'description' => 'Remove a translation link from a post without affecting other translation links. Use this to unlink a specific language translation while keeping others intact.',
+                    'inputSchema' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'post_id' => array('type' => 'integer', 'description' => 'The ID of the post to remove translation link from'),
+                            'language' => array('type' => 'string', 'description' => 'Language slug to unlink (e.g., "pa" for Panjabi)'),
+                        ),
+                        'required' => array('post_id', 'language'),
+                    ),
+                ),
+                'pll_add_term_translation' => array(
+                    'name' => 'pll_add_term_translation',
+                    'description' => 'Add a single translation link to a term without affecting existing translation links. Use this to incrementally add term translations.',
+                    'inputSchema' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'term_id' => array('type' => 'integer', 'description' => 'The ID of the term to add translation link to'),
+                            'translation_term_id' => array('type' => 'integer', 'description' => 'The ID of the translated term to link'),
+                        ),
+                        'required' => array('term_id', 'translation_term_id'),
+                    ),
+                ),
+                'pll_remove_term_translation' => array(
+                    'name' => 'pll_remove_term_translation',
+                    'description' => 'Remove a translation link from a term without affecting other translation links. Use this to unlink a specific language translation while keeping others intact.',
+                    'inputSchema' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'term_id' => array('type' => 'integer', 'description' => 'The ID of the term to remove translation link from'),
+                            'language' => array('type' => 'string', 'description' => 'Language slug to unlink (e.g., "pa" for Panjabi)'),
+                        ),
+                        'required' => array('term_id', 'language'),
                     ),
                 ),
             );
@@ -3221,6 +3271,332 @@ class StifliFlexMcpModel {
                 }
 
                 $addResultText($r, 'Linked ' . count($validated_translations) . ' terms as translations: ' . wp_json_encode($validated_translations, JSON_PRETTY_PRINT));
+                break;
+
+            case 'pll_add_post_translation':
+                if (empty($args['post_id']) || empty($args['translation_post_id'])) {
+                    $r['error'] = array('code' => -42602, 'message' => 'post_id and translation_post_id are required');
+                    break;
+                }
+
+                $post_id = intval($args['post_id']);
+                $translation_post_id = intval($args['translation_post_id']);
+
+                // Verify both posts exist
+                $post = get_post($post_id);
+                if (!$post) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Post not found: ' . $post_id);
+                    break;
+                }
+                $translation_post = get_post($translation_post_id);
+                if (!$translation_post) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Translation post not found: ' . $translation_post_id);
+                    break;
+                }
+
+                // Get languages for both posts
+                $post_lang = wp_get_object_terms($post_id, 'language', array('fields' => 'slugs'));
+                if (is_wp_error($post_lang) || empty($post_lang)) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Post ' . $post_id . ' has no language assigned. Set language first.');
+                    break;
+                }
+                $translation_lang = wp_get_object_terms($translation_post_id, 'language', array('fields' => 'slugs'));
+                if (is_wp_error($translation_lang) || empty($translation_lang)) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Translation post ' . $translation_post_id . ' has no language assigned. Set language first.');
+                    break;
+                }
+
+                $post_lang_slug = $post_lang[0];
+                $translation_lang_slug = $translation_lang[0];
+
+                if ($post_lang_slug === $translation_lang_slug) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Both posts have the same language (' . $post_lang_slug . '). Cannot link posts with identical languages.');
+                    break;
+                }
+
+                // Get existing translations from either post
+                $existing_translations = array();
+                $existing_group_term = null;
+
+                // Check first post for existing translation group
+                $groups = wp_get_object_terms($post_id, 'post_translations');
+                if (!is_wp_error($groups) && !empty($groups)) {
+                    $existing_group_term = $groups[0];
+                    $stored_translations = maybe_unserialize($existing_group_term->description);
+                    if (is_array($stored_translations)) {
+                        $existing_translations = $stored_translations;
+                    }
+                }
+
+                // Also check translation post for existing translation group (might be different)
+                if (!$existing_group_term) {
+                    $groups = wp_get_object_terms($translation_post_id, 'post_translations');
+                    if (!is_wp_error($groups) && !empty($groups)) {
+                        $existing_group_term = $groups[0];
+                        $stored_translations = maybe_unserialize($existing_group_term->description);
+                        if (is_array($stored_translations)) {
+                            $existing_translations = $stored_translations;
+                        }
+                    }
+                }
+
+                // Merge: add/update both posts in the translations map
+                $existing_translations[$post_lang_slug] = $post_id;
+                $existing_translations[$translation_lang_slug] = $translation_post_id;
+
+                // Create or update translation group
+                if ($existing_group_term) {
+                    $update_result = wp_update_term($existing_group_term->term_id, 'post_translations', array(
+                        'description' => serialize($existing_translations),
+                    ));
+                    if (is_wp_error($update_result)) {
+                        $r['error'] = array('code' => $update_result->get_error_code(), 'message' => $update_result->get_error_message());
+                        break;
+                    }
+                    $group_term_id = $existing_group_term->term_id;
+                } else {
+                    $group_slug = 'pll_' . uniqid();
+                    $new_group = wp_insert_term($group_slug, 'post_translations', array(
+                        'description' => serialize($existing_translations),
+                        'slug' => $group_slug,
+                    ));
+                    if (is_wp_error($new_group)) {
+                        $r['error'] = array('code' => $new_group->get_error_code(), 'message' => $new_group->get_error_message());
+                        break;
+                    }
+                    $group_term_id = $new_group['term_id'];
+                }
+
+                // Link all posts in the translations to the group
+                foreach ($existing_translations as $pid) {
+                    $link_result = wp_set_object_terms($pid, (int) $group_term_id, 'post_translations', false);
+                    if (is_wp_error($link_result)) {
+                        $r['error'] = array('code' => $link_result->get_error_code(), 'message' => $link_result->get_error_message());
+                        break 2;
+                    }
+                }
+
+                $addResultText($r, 'Added translation link: ' . $translation_lang_slug . ' (post ' . $translation_post_id . ') to ' . $post_lang_slug . ' (post ' . $post_id . '). Total translations: ' . wp_json_encode($existing_translations, JSON_PRETTY_PRINT));
+                break;
+
+            case 'pll_remove_post_translation':
+                if (empty($args['post_id']) || empty($args['language'])) {
+                    $r['error'] = array('code' => -42602, 'message' => 'post_id and language are required');
+                    break;
+                }
+
+                $post_id = intval($args['post_id']);
+                $language_to_remove = sanitize_key($args['language']);
+
+                // Verify post exists
+                $post = get_post($post_id);
+                if (!$post) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Post not found: ' . $post_id);
+                    break;
+                }
+
+                // Get existing translation group
+                $groups = wp_get_object_terms($post_id, 'post_translations');
+                if (is_wp_error($groups) || empty($groups)) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Post ' . $post_id . ' has no translation group');
+                    break;
+                }
+
+                $existing_group_term = $groups[0];
+                $existing_translations = maybe_unserialize($existing_group_term->description);
+                if (!is_array($existing_translations)) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Invalid translation group data');
+                    break;
+                }
+
+                // Check if language exists in translations
+                if (!isset($existing_translations[$language_to_remove])) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Language "' . $language_to_remove . '" not found in translations. Available: ' . implode(', ', array_keys($existing_translations)));
+                    break;
+                }
+
+                // Get the post ID to unlink
+                $post_to_unlink = $existing_translations[$language_to_remove];
+
+                // Remove from translations map
+                unset($existing_translations[$language_to_remove]);
+
+                // Update translation group
+                $update_result = wp_update_term($existing_group_term->term_id, 'post_translations', array(
+                    'description' => serialize($existing_translations),
+                ));
+                if (is_wp_error($update_result)) {
+                    $r['error'] = array('code' => $update_result->get_error_code(), 'message' => $update_result->get_error_message());
+                    break;
+                }
+
+                // Remove the unlinked post from the translation group term relationship
+                wp_remove_object_terms($post_to_unlink, $existing_group_term->term_id, 'post_translations');
+
+                $addResultText($r, 'Removed translation link for language "' . $language_to_remove . '" (post ' . $post_to_unlink . '). Remaining translations: ' . wp_json_encode($existing_translations, JSON_PRETTY_PRINT));
+                break;
+
+            case 'pll_add_term_translation':
+                if (empty($args['term_id']) || empty($args['translation_term_id'])) {
+                    $r['error'] = array('code' => -42602, 'message' => 'term_id and translation_term_id are required');
+                    break;
+                }
+
+                $term_id = intval($args['term_id']);
+                $translation_term_id = intval($args['translation_term_id']);
+
+                // Verify both terms exist
+                $term = get_term($term_id);
+                if (is_wp_error($term) || !$term) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Term not found: ' . $term_id);
+                    break;
+                }
+                $translation_term = get_term($translation_term_id);
+                if (is_wp_error($translation_term) || !$translation_term) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Translation term not found: ' . $translation_term_id);
+                    break;
+                }
+
+                // Get languages for both terms
+                $term_lang = wp_get_object_terms($term_id, 'term_language', array('fields' => 'slugs'));
+                if (is_wp_error($term_lang) || empty($term_lang)) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Term ' . $term_id . ' has no language assigned. Set language first.');
+                    break;
+                }
+                $translation_lang = wp_get_object_terms($translation_term_id, 'term_language', array('fields' => 'slugs'));
+                if (is_wp_error($translation_lang) || empty($translation_lang)) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Translation term ' . $translation_term_id . ' has no language assigned. Set language first.');
+                    break;
+                }
+
+                $term_lang_slug = $term_lang[0];
+                $translation_lang_slug = $translation_lang[0];
+
+                if ($term_lang_slug === $translation_lang_slug) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Both terms have the same language (' . $term_lang_slug . '). Cannot link terms with identical languages.');
+                    break;
+                }
+
+                // Get existing translations from either term
+                $existing_translations = array();
+                $existing_group_term = null;
+
+                // Check first term for existing translation group
+                $groups = wp_get_object_terms($term_id, 'term_translations');
+                if (!is_wp_error($groups) && !empty($groups)) {
+                    $existing_group_term = $groups[0];
+                    $stored_translations = maybe_unserialize($existing_group_term->description);
+                    if (is_array($stored_translations)) {
+                        $existing_translations = $stored_translations;
+                    }
+                }
+
+                // Also check translation term for existing translation group
+                if (!$existing_group_term) {
+                    $groups = wp_get_object_terms($translation_term_id, 'term_translations');
+                    if (!is_wp_error($groups) && !empty($groups)) {
+                        $existing_group_term = $groups[0];
+                        $stored_translations = maybe_unserialize($existing_group_term->description);
+                        if (is_array($stored_translations)) {
+                            $existing_translations = $stored_translations;
+                        }
+                    }
+                }
+
+                // Merge: add/update both terms in the translations map
+                $existing_translations[$term_lang_slug] = $term_id;
+                $existing_translations[$translation_lang_slug] = $translation_term_id;
+
+                // Create or update translation group
+                if ($existing_group_term) {
+                    $update_result = wp_update_term($existing_group_term->term_id, 'term_translations', array(
+                        'description' => serialize($existing_translations),
+                    ));
+                    if (is_wp_error($update_result)) {
+                        $r['error'] = array('code' => $update_result->get_error_code(), 'message' => $update_result->get_error_message());
+                        break;
+                    }
+                    $group_term_id = $existing_group_term->term_id;
+                } else {
+                    $group_slug = 'pll_' . uniqid();
+                    $new_group = wp_insert_term($group_slug, 'term_translations', array(
+                        'description' => serialize($existing_translations),
+                        'slug' => $group_slug,
+                    ));
+                    if (is_wp_error($new_group)) {
+                        $r['error'] = array('code' => $new_group->get_error_code(), 'message' => $new_group->get_error_message());
+                        break;
+                    }
+                    $group_term_id = $new_group['term_id'];
+                }
+
+                // Link all terms in the translations to the group
+                foreach ($existing_translations as $tid) {
+                    $link_result = wp_set_object_terms($tid, (int) $group_term_id, 'term_translations', false);
+                    if (is_wp_error($link_result)) {
+                        $r['error'] = array('code' => $link_result->get_error_code(), 'message' => $link_result->get_error_message());
+                        break 2;
+                    }
+                }
+
+                $addResultText($r, 'Added translation link: ' . $translation_lang_slug . ' (term ' . $translation_term_id . ') to ' . $term_lang_slug . ' (term ' . $term_id . '). Total translations: ' . wp_json_encode($existing_translations, JSON_PRETTY_PRINT));
+                break;
+
+            case 'pll_remove_term_translation':
+                if (empty($args['term_id']) || empty($args['language'])) {
+                    $r['error'] = array('code' => -42602, 'message' => 'term_id and language are required');
+                    break;
+                }
+
+                $term_id = intval($args['term_id']);
+                $language_to_remove = sanitize_key($args['language']);
+
+                // Verify term exists
+                $term = get_term($term_id);
+                if (is_wp_error($term) || !$term) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Term not found: ' . $term_id);
+                    break;
+                }
+
+                // Get existing translation group
+                $groups = wp_get_object_terms($term_id, 'term_translations');
+                if (is_wp_error($groups) || empty($groups)) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Term ' . $term_id . ' has no translation group');
+                    break;
+                }
+
+                $existing_group_term = $groups[0];
+                $existing_translations = maybe_unserialize($existing_group_term->description);
+                if (!is_array($existing_translations)) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Invalid translation group data');
+                    break;
+                }
+
+                // Check if language exists in translations
+                if (!isset($existing_translations[$language_to_remove])) {
+                    $r['error'] = array('code' => -42600, 'message' => 'Language "' . $language_to_remove . '" not found in translations. Available: ' . implode(', ', array_keys($existing_translations)));
+                    break;
+                }
+
+                // Get the term ID to unlink
+                $term_to_unlink = $existing_translations[$language_to_remove];
+
+                // Remove from translations map
+                unset($existing_translations[$language_to_remove]);
+
+                // Update translation group
+                $update_result = wp_update_term($existing_group_term->term_id, 'term_translations', array(
+                    'description' => serialize($existing_translations),
+                ));
+                if (is_wp_error($update_result)) {
+                    $r['error'] = array('code' => $update_result->get_error_code(), 'message' => $update_result->get_error_message());
+                    break;
+                }
+
+                // Remove the unlinked term from the translation group term relationship
+                wp_remove_object_terms($term_to_unlink, $existing_group_term->term_id, 'term_translations');
+
+                $addResultText($r, 'Removed translation link for language "' . $language_to_remove . '" (term ' . $term_to_unlink . '). Remaining translations: ' . wp_json_encode($existing_translations, JSON_PRETTY_PRINT));
                 break;
 
             default:

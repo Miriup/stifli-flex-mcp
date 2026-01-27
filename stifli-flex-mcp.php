@@ -586,8 +586,12 @@ function stifli_flex_mcp_seed_initial_tools() {
 	$tools[] = array('pll_set_term_language', 'Set language for a term.', 'Polylang - Languages', 1);
 	$tools[] = array('pll_get_post_translations', 'Get translations for a post.', 'Polylang - Translations', 1);
 	$tools[] = array('pll_get_term_translations', 'Get translations for a term.', 'Polylang - Translations', 1);
-	$tools[] = array('pll_link_post_translations', 'Link posts as translations.', 'Polylang - Translations', 1);
-	$tools[] = array('pll_link_term_translations', 'Link terms as translations.', 'Polylang - Translations', 1);
+	$tools[] = array('pll_link_post_translations', 'Link posts as translations (replaces all).', 'Polylang - Translations', 1);
+	$tools[] = array('pll_link_term_translations', 'Link terms as translations (replaces all).', 'Polylang - Translations', 1);
+	$tools[] = array('pll_add_post_translation', 'Add translation link to post (preserves others).', 'Polylang - Translations', 1);
+	$tools[] = array('pll_remove_post_translation', 'Remove translation link from post (preserves others).', 'Polylang - Translations', 1);
+	$tools[] = array('pll_add_term_translation', 'Add translation link to term (preserves others).', 'Polylang - Translations', 1);
+	$tools[] = array('pll_remove_term_translation', 'Remove translation link from term (preserves others).', 'Polylang - Translations', 1);
 
 	foreach ($tools as $tool) {
 		$wpdb->insert(
@@ -640,6 +644,53 @@ function stifli_flex_mcp_maybe_add_polylang_tools() {
 	);
 
 	foreach ($polylang_tools as $tool) {
+		$wpdb->insert(
+			$table,
+			array(
+				'tool_name' => $tool[0],
+				'tool_description' => $tool[1],
+				'category' => $tool[2],
+				'enabled' => $tool[3],
+				'created_at' => $now,
+				'updated_at' => $now,
+			),
+			array('%s', '%s', '%s', '%d', '%s', '%s')
+		);
+	}
+}
+
+function stifli_flex_mcp_maybe_add_differential_polylang_tools() {
+	global $wpdb;
+	$table = $wpdb->prefix . 'sflmcp_tools';
+
+	// Check if table exists
+	$like = $wpdb->esc_like($table);
+	$exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $like));
+	if ($exists !== $table) {
+		return; // Table doesn't exist yet
+	}
+
+	// Check if differential tools already exist
+	$diff_count = $wpdb->get_var($wpdb->prepare(
+		"SELECT COUNT(*) FROM {$table} WHERE tool_name = %s",
+		'pll_add_post_translation'
+	));
+
+	if ($diff_count > 0) {
+		return; // Already added
+	}
+
+	$now = current_time('mysql', true);
+
+	// Add differential Polylang tools
+	$differential_tools = array(
+		array('pll_add_post_translation', 'Add translation link to post (preserves others).', 'Polylang - Translations', 1),
+		array('pll_remove_post_translation', 'Remove translation link from post (preserves others).', 'Polylang - Translations', 1),
+		array('pll_add_term_translation', 'Add translation link to term (preserves others).', 'Polylang - Translations', 1),
+		array('pll_remove_term_translation', 'Remove translation link from term (preserves others).', 'Polylang - Translations', 1),
+	);
+
+	foreach ($differential_tools as $tool) {
 		$wpdb->insert(
 			$table,
 			array(
@@ -802,11 +853,71 @@ function stifli_flex_mcp_maybe_add_polylang_to_system_profiles() {
 	}
 }
 
+function stifli_flex_mcp_maybe_add_differential_polylang_to_system_profiles() {
+	global $wpdb;
+	$profiles_table = $wpdb->prefix . 'sflmcp_profiles';
+	$profile_tools_table = $wpdb->prefix . 'sflmcp_profile_tools';
+
+	// Check if tables exist
+	$like_profiles = $wpdb->esc_like($profiles_table);
+	$profiles_exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $like_profiles));
+	if ($profiles_exists !== $profiles_table) {
+		return; // Tables don't exist yet
+	}
+
+	// Define differential Polylang tools (all are write tools)
+	$differential_polylang_tools = array(
+		'pll_add_post_translation',
+		'pll_remove_post_translation',
+		'pll_add_term_translation',
+		'pll_remove_term_translation'
+	);
+
+	$now = current_time('mysql', true);
+
+	// Get system profiles
+	$system_profiles = $wpdb->get_results(
+		"SELECT id, profile_name FROM {$profiles_table} WHERE is_system = 1",
+		ARRAY_A
+	);
+
+	foreach ($system_profiles as $profile) {
+		$profile_id = $profile['id'];
+		$profile_name = $profile['profile_name'];
+
+		// Only add to profiles with write access
+		if ($profile_name !== 'WordPress Full Management' && $profile_name !== 'Complete Site') {
+			continue;
+		}
+
+		// Add tools to profile if not already present
+		foreach ($differential_polylang_tools as $tool_name) {
+			$exists = $wpdb->get_var($wpdb->prepare(
+				"SELECT COUNT(*) FROM {$profile_tools_table} WHERE profile_id = %d AND tool_name = %s",
+				$profile_id,
+				$tool_name
+			));
+
+			if (!$exists) {
+				$wpdb->insert(
+					$profile_tools_table,
+					array(
+						'profile_id' => $profile_id,
+						'tool_name' => $tool_name,
+						'created_at' => $now,
+					),
+					array('%d', '%s', '%s')
+				);
+			}
+		}
+	}
+}
+
 function stifli_flex_mcp_seed_system_profiles() {
 	global $wpdb;
 	$profiles_table = $wpdb->prefix . 'sflmcp_profiles';
 	$profile_tools_table = $wpdb->prefix . 'sflmcp_profile_tools';
-	
+
 	// Check if system profiles already seeded
 	$count = $wpdb->get_var("SELECT COUNT(*) FROM {$profiles_table} WHERE is_system = 1");
 	if ($count > 0) {
@@ -1090,9 +1201,11 @@ function stifli_flex_mcp_activate() {
 	stifli_flex_mcp_maybe_create_profile_tools_table();
 	stifli_flex_mcp_seed_initial_tools();
 	stifli_flex_mcp_maybe_add_polylang_tools();
+	stifli_flex_mcp_maybe_add_differential_polylang_tools();
 	stifli_flex_mcp_maybe_add_str_replace_tool();
 	stifli_flex_mcp_seed_system_profiles();
 	stifli_flex_mcp_maybe_add_polylang_to_system_profiles();
+	stifli_flex_mcp_maybe_add_differential_polylang_to_system_profiles();
 	stifli_flex_mcp_maybe_add_str_replace_to_system_profiles();
 	stifli_flex_mcp_sync_tool_token_estimates();
 	stifli_flex_mcp_ensure_clean_queue_event();
@@ -1128,9 +1241,11 @@ add_action('plugins_loaded', function() {
 	stifli_flex_mcp_maybe_create_profile_tools_table();
 	stifli_flex_mcp_seed_initial_tools();
 	stifli_flex_mcp_maybe_add_polylang_tools();
+	stifli_flex_mcp_maybe_add_differential_polylang_tools();
 	stifli_flex_mcp_maybe_add_str_replace_tool();
 	stifli_flex_mcp_seed_system_profiles();
 	stifli_flex_mcp_maybe_add_polylang_to_system_profiles();
+	stifli_flex_mcp_maybe_add_differential_polylang_to_system_profiles();
 	stifli_flex_mcp_maybe_add_str_replace_to_system_profiles();
 	stifli_flex_mcp_sync_tool_token_estimates();
 	stifli_flex_mcp_ensure_clean_queue_event();
