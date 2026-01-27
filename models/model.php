@@ -27,7 +27,7 @@ class StifliFlexMcpModel {
             'wp_update_option','wp_delete_option',
             'wp_update_post_meta','wp_delete_post_meta',
             'wp_create_term','wp_delete_term',
-            'wp_create_nav_menu','wp_add_nav_menu_item','wp_update_nav_menu_item','wp_delete_nav_menu_item','wp_delete_nav_menu',
+            'wp_create_nav_menu','wp_add_nav_menu_item','wp_add_menu_item','wp_update_nav_menu_item','wp_update_menu_item','wp_delete_nav_menu_item','wp_delete_menu_item','wp_delete_nav_menu',
             'wp_create_page','wp_update_page','wp_delete_page',
             'wp_create_category','wp_update_category','wp_delete_category',
             'wp_create_tag','wp_update_tag','wp_delete_tag',
@@ -556,30 +556,68 @@ class StifliFlexMcpModel {
                 ),
                 'wp_add_nav_menu_item' => array(
                     'name' => 'wp_add_nav_menu_item',
-                    'description' => 'Add an item to a navigation menu. Requires menu_id, menu_item_title, menu_item_type (post_type, custom, taxonomy), menu_item_object (page, post, category, etc.), menu_item_object_id.',
+                    'description' => 'Add an item to a navigation menu. Requires menu_id, menu_item_title, menu_item_type (post_type, custom, taxonomy). Optional: menu_item_object (page, post, category, etc.), menu_item_object_id, menu_item_url, menu_item_parent_id, menu_order, target (_blank, _self), classes (array), description.',
                     'inputSchema' => array(
                         'type' => 'object',
                         'properties' => array(
-                            'menu_id' => array('type' => 'integer'),
-                            'menu_item_title' => array('type' => 'string'),
-                            'menu_item_type' => array('type' => 'string'),
-                            'menu_item_object' => array('type' => 'string'),
-                            'menu_item_object_id' => array('type' => 'integer'),
-                            'menu_item_url' => array('type' => 'string'),
-                            'menu_item_parent_id' => array('type' => 'integer'),
+                            'menu_id' => array('type' => 'integer', 'description' => 'The ID of the menu to add the item to'),
+                            'menu_item_title' => array('type' => 'string', 'description' => 'The display title of the menu item'),
+                            'menu_item_type' => array('type' => 'string', 'description' => 'Type: post_type, custom, or taxonomy'),
+                            'menu_item_object' => array('type' => 'string', 'description' => 'Object type: page, post, category, tag, etc.'),
+                            'menu_item_object_id' => array('type' => 'integer', 'description' => 'ID of the linked object (page, post, etc.)'),
+                            'menu_item_url' => array('type' => 'string', 'description' => 'URL for custom links'),
+                            'menu_item_parent_id' => array('type' => 'integer', 'description' => 'Parent menu item ID (0 for top-level)'),
+                            'menu_order' => array('type' => 'integer', 'description' => 'Position in menu (1-based)'),
+                            'target' => array('type' => 'string', 'description' => 'Link target: _blank or _self'),
+                            'classes' => array('type' => 'array', 'items' => array('type' => 'string'), 'description' => 'CSS classes for the menu item'),
+                            'description' => array('type' => 'string', 'description' => 'Menu item description (if theme supports)'),
+                        ),
+                        'required' => array('menu_id', 'menu_item_title', 'menu_item_type'),
+                    ),
+                ),
+                'wp_add_menu_item' => array(
+                    'name' => 'wp_add_menu_item',
+                    'description' => 'Alias for wp_add_nav_menu_item. Add an item to a navigation menu.',
+                    'inputSchema' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'menu_id' => array('type' => 'integer', 'description' => 'The ID of the menu to add the item to'),
+                            'menu_item_title' => array('type' => 'string', 'description' => 'The display title of the menu item'),
+                            'menu_item_type' => array('type' => 'string', 'description' => 'Type: post_type, custom, or taxonomy'),
+                            'menu_item_object' => array('type' => 'string', 'description' => 'Object type: page, post, category, tag, etc.'),
+                            'menu_item_object_id' => array('type' => 'integer', 'description' => 'ID of the linked object (page, post, etc.)'),
+                            'menu_item_url' => array('type' => 'string', 'description' => 'URL for custom links'),
+                            'menu_item_parent_id' => array('type' => 'integer', 'description' => 'Parent menu item ID (0 for top-level)'),
+                            'menu_order' => array('type' => 'integer', 'description' => 'Position in menu (1-based)'),
+                            'target' => array('type' => 'string', 'description' => 'Link target: _blank or _self'),
+                            'classes' => array('type' => 'array', 'items' => array('type' => 'string'), 'description' => 'CSS classes for the menu item'),
+                            'description' => array('type' => 'string', 'description' => 'Menu item description (if theme supports)'),
                         ),
                         'required' => array('menu_id', 'menu_item_title', 'menu_item_type'),
                     ),
                 ),
                 'wp_update_nav_menu_item' => array(
                     'name' => 'wp_update_nav_menu_item',
-                    'description' => 'Update a navigation menu item. Requires menu_id, menu_item_id, and fields object.',
+                    'description' => 'Update a navigation menu item. Requires menu_id, menu_item_id. Fields object contains key-value pairs like title, url, parent-id, position, target, classes, description.',
                     'inputSchema' => array(
                         'type' => 'object',
                         'properties' => array(
-                            'menu_id' => array('type' => 'integer'),
-                            'menu_item_id' => array('type' => 'integer'),
-                            'fields' => array('type' => 'object'),
+                            'menu_id' => array('type' => 'integer', 'description' => 'The ID of the menu'),
+                            'menu_item_id' => array('type' => 'integer', 'description' => 'The ID of the menu item to update'),
+                            'fields' => array('type' => 'object', 'description' => 'Fields to update: title, url, parent-id, position, target, classes, description'),
+                        ),
+                        'required' => array('menu_id', 'menu_item_id'),
+                    ),
+                ),
+                'wp_update_menu_item' => array(
+                    'name' => 'wp_update_menu_item',
+                    'description' => 'Alias for wp_update_nav_menu_item. Update a navigation menu item.',
+                    'inputSchema' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'menu_id' => array('type' => 'integer', 'description' => 'The ID of the menu'),
+                            'menu_item_id' => array('type' => 'integer', 'description' => 'The ID of the menu item to update'),
+                            'fields' => array('type' => 'object', 'description' => 'Fields to update: title, url, parent-id, position, target, classes, description'),
                         ),
                         'required' => array('menu_id', 'menu_item_id'),
                     ),
@@ -590,7 +628,18 @@ class StifliFlexMcpModel {
                     'inputSchema' => array(
                         'type' => 'object',
                         'properties' => array(
-                            'menu_item_id' => array('type' => 'integer'),
+                            'menu_item_id' => array('type' => 'integer', 'description' => 'The ID of the menu item to delete'),
+                        ),
+                        'required' => array('menu_item_id'),
+                    ),
+                ),
+                'wp_delete_menu_item' => array(
+                    'name' => 'wp_delete_menu_item',
+                    'description' => 'Alias for wp_delete_nav_menu_item. Delete a navigation menu item.',
+                    'inputSchema' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'menu_item_id' => array('type' => 'integer', 'description' => 'The ID of the menu item to delete'),
                         ),
                         'required' => array('menu_item_id'),
                     ),
@@ -1293,8 +1342,11 @@ class StifliFlexMcpModel {
             // menús
             'wp_create_nav_menu' => 'edit_theme_options',
             'wp_add_nav_menu_item' => 'edit_theme_options',
+            'wp_add_menu_item' => 'edit_theme_options',  // Alias
             'wp_update_nav_menu_item' => 'edit_theme_options',
+            'wp_update_menu_item' => 'edit_theme_options',  // Alias
             'wp_delete_nav_menu_item' => 'edit_theme_options',
+            'wp_delete_menu_item' => 'edit_theme_options',  // Alias
             'wp_delete_nav_menu' => 'edit_theme_options',
         );
 
@@ -2443,6 +2495,7 @@ class StifliFlexMcpModel {
                     $addResultText($r, 'Navigation menu created with ID ' . $menu_id);
                 }
                 break;
+            case 'wp_add_menu_item':  // Alias
             case 'wp_add_nav_menu_item':
                 if (empty($args['menu_id']) || empty($args['menu_item_title']) || empty($args['menu_item_type'])) {
                     $r['error'] = array('code' => -42602, 'message' => 'menu_id, menu_item_title, menu_item_type required');
@@ -2457,6 +2510,22 @@ class StifliFlexMcpModel {
                     'menu-item-parent-id' => isset($args['menu_item_parent_id']) ? intval($args['menu_item_parent_id']) : 0,
                     'menu-item-status' => 'publish',
                 );
+                // Handle menu_order (position)
+                if (isset($args['menu_order'])) {
+                    $item['menu-item-position'] = intval($args['menu_order']);
+                }
+                // Handle target (_blank, _self)
+                if (isset($args['target'])) {
+                    $item['menu-item-target'] = sanitize_key($args['target']);
+                }
+                // Handle CSS classes
+                if (isset($args['classes']) && is_array($args['classes'])) {
+                    $item['menu-item-classes'] = implode(' ', array_map('sanitize_html_class', $args['classes']));
+                }
+                // Handle description
+                if (isset($args['description'])) {
+                    $item['menu-item-description'] = sanitize_text_field($args['description']);
+                }
                 $item_id = wp_update_nav_menu_item(intval($args['menu_id']), 0, $item);
                 if (is_wp_error($item_id)) {
                     $r['error'] = array('code' => $item_id->get_error_code(), 'message' => $item_id->get_error_message());
@@ -2464,6 +2533,7 @@ class StifliFlexMcpModel {
                     $addResultText($r, 'Menu item added with ID ' . $item_id . ' to menu ' . $args['menu_id']);
                 }
                 break;
+            case 'wp_update_menu_item':  // Alias
             case 'wp_update_nav_menu_item':
                 if (empty($args['menu_id']) || empty($args['menu_item_id'])) {
                     $r['error'] = array('code' => -42602, 'message' => 'menu_id & menu_item_id required');
@@ -2472,7 +2542,12 @@ class StifliFlexMcpModel {
                 $item = array();
                 if (!empty($args['fields']) && is_array($args['fields'])) {
                     foreach ($args['fields'] as $k => $v) {
-                        $item['menu-item-' . $k] = sanitize_text_field($v);
+                        // Handle arrays (like classes) specially
+                        if (is_array($v)) {
+                            $item['menu-item-' . $k] = implode(' ', array_map('sanitize_text_field', $v));
+                        } else {
+                            $item['menu-item-' . $k] = sanitize_text_field($v);
+                        }
                     }
                 }
                 $item_id = wp_update_nav_menu_item(intval($args['menu_id']), intval($args['menu_item_id']), $item);
@@ -2482,6 +2557,7 @@ class StifliFlexMcpModel {
                     $addResultText($r, 'Menu item #' . $args['menu_item_id'] . ' updated in menu ' . $args['menu_id']);
                 }
                 break;
+            case 'wp_delete_menu_item':  // Alias
             case 'wp_delete_nav_menu_item':
                 if (empty($args['menu_item_id'])) {
                     $r['error'] = array('code' => -42602, 'message' => 'menu_item_id required');
