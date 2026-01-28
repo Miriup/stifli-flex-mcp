@@ -204,6 +204,29 @@ class StifliFlexMcpModel {
                         'required' => array('ID'),
                     ),
                 ),
+                'wp_get_posts_minimal' => array(
+                    'name' => 'wp_get_posts_minimal',
+                    'description' => 'Fetch posts/pages/custom post types with only selected fields to reduce context usage. Returns minimal data for listing purposes.',
+                    'inputSchema' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'post_type'   => array('type' => 'string', 'description' => 'Post type: post, page, glossary, etc. Default: post'),
+                            'fields'      => array(
+                                'type' => 'array',
+                                'items' => array('type' => 'string'),
+                                'description' => 'Fields to return: ID, post_title, post_name, post_status, post_type, post_date, post_modified. Default: [ID, post_title]',
+                            ),
+                            'post_status' => array('type' => 'string', 'description' => 'Post status: publish, draft, any, etc. Default: publish'),
+                            'language'    => array('type' => 'string', 'description' => 'Polylang language slug (e.g., \'de\', \'en\', \'pl\'). Optional - filters by language.'),
+                            'limit'       => array('type' => 'integer', 'description' => 'Number of posts to return. Default: 10'),
+                            'offset'      => array('type' => 'integer', 'description' => 'Offset for pagination. Default: 0'),
+                            'search'      => array('type' => 'string', 'description' => 'Search term to filter posts.'),
+                            'orderby'     => array('type' => 'string', 'description' => 'Order by: date, title, name, ID, modified, etc. Default: date'),
+                            'order'       => array('type' => 'string', 'description' => 'Order direction: ASC or DESC. Default: DESC'),
+                        ),
+                        'required' => array(),
+                    ),
+                ),
 
                 // Posts (mutación)
                 'wp_create_post' => array(
@@ -1423,6 +1446,67 @@ class StifliFlexMcpModel {
                     'post_modified' => $p->post_modified,
                 );
                 $addResultText($r, wp_json_encode($out, JSON_PRETTY_PRINT));
+                break;
+            case 'wp_get_posts_minimal':
+                // Allowed fields that can be returned
+                $allowed_fields = array('ID', 'post_title', 'post_name', 'post_status', 'post_type', 'post_date', 'post_modified');
+
+                // Get requested fields, default to ID and post_title
+                $requested_fields = isset($args['fields']) && is_array($args['fields']) ? $args['fields'] : array('ID', 'post_title');
+
+                // Validate and sanitize requested fields
+                $fields = array();
+                foreach ($requested_fields as $field) {
+                    $field = sanitize_key($field);
+                    if (in_array($field, $allowed_fields)) {
+                        $fields[] = $field;
+                    }
+                }
+                if (empty($fields)) {
+                    $fields = array('ID', 'post_title');
+                }
+
+                // Build query arguments
+                $q = array(
+                    'post_type' => sanitize_key($utils::getArrayValue($args, 'post_type', 'post')),
+                    'post_status' => sanitize_key($utils::getArrayValue($args, 'post_status', 'publish')),
+                    'posts_per_page' => max(1, intval($utils::getArrayValue($args, 'limit', 10, 1))),
+                    'orderby' => sanitize_key($utils::getArrayValue($args, 'orderby', 'date')),
+                    'order' => strtoupper(sanitize_key($utils::getArrayValue($args, 'order', 'DESC'))) === 'ASC' ? 'ASC' : 'DESC',
+                    'fields' => 'ids', // Get only IDs first for efficiency
+                );
+
+                if (isset($args['offset'])) {
+                    $q['offset'] = max(0, intval($args['offset']));
+                }
+
+                if (!empty($args['search'])) {
+                    $q['s'] = sanitize_text_field($args['search']);
+                }
+
+                // Polylang language filter
+                if (!empty($args['language'])) {
+                    if (!function_exists('pll_languages_list')) {
+                        $r['error'] = array('code' => 'polylang_not_installed', 'message' => 'Language filtering requires Polylang plugin to be installed and active.');
+                        break;
+                    }
+                    $q['lang'] = sanitize_key($args['language']);
+                }
+
+                // Get post IDs
+                $post_ids = get_posts($q);
+                $rows = array();
+
+                // Fetch only requested fields for each post
+                foreach ($post_ids as $post_id) {
+                    $post_data = array();
+                    foreach ($fields as $field) {
+                        $post_data[$field] = get_post_field($field, $post_id);
+                    }
+                    $rows[] = $post_data;
+                }
+
+                $addResultText($r, wp_json_encode($rows, JSON_PRETTY_PRINT));
                 break;
             case 'wp_create_post':
                 if (empty($args['post_title'])) {
